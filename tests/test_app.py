@@ -145,10 +145,13 @@ class TestPublicSite(Base):
     def test_default_arabic_rtl_with_required_hero(self):
         html = self.client.get("/").get_data(as_text=True)
         self.assertIn('lang="ar" dir="rtl"', html)
-        self.assertIn("اكتشف عالم الروبوتيك والتكنولوجيا في قابس!", html)
-        self.assertIn("خلّي صغيرك يكتشف البرمجة", html)
-        self.assertIn("سجّل اهتمامك الآن", html)
-        self.assertIn("اكتشف أنشطتنا", html)
+        for word in "طفلك يبني روبوتًا حقيقيًا!".split():
+            self.assertIn(f'>{word}</span>', html)  # le titre apparaît mot par mot (animation)
+        self.assertIn("سجّل الآن", html)
+        self.assertIn("النادي مفتوح", html)
+        self.assertIn("https://wa.me/21625676360", html)
+        self.assertIn("map_url" if False else "google.com/maps", html)
+        self.assertNotIn("مسبق", html.replace("مسبقًا", ""))
 
     def test_language_switch_keeps_choice_and_direction(self):
         r = self.client.get("/lang/fr?next=/register")
@@ -156,11 +159,13 @@ class TestPublicSite(Base):
         self.assertTrue(r.headers["Location"].endswith("/register"))
         html = self.client.get("/register").get_data(as_text=True)
         self.assertIn('lang="fr" dir="ltr"', html)
-        self.assertIn("Formulaire de préinscription", html)
+        self.assertIn("Inscrire mon enfant", html)
+        self.assertNotIn("réinscription", html)
         self.client.get("/lang/en")
         html = self.client.get("/").get_data(as_text=True)
         self.assertIn('lang="en" dir="ltr"', html)
-        self.assertIn("Discover the world of robotics", html)
+        self.assertIn(">Register now<", html.replace("\n", "").replace("  ", ""))
+        self.assertIn(">child</span>", html)
         self.client.get("/lang/ar")
         self.assertIn('dir="rtl"', self.client.get("/privacy").get_data(as_text=True))
 
@@ -240,26 +245,34 @@ class TestRegistration(Base):
 
     def test_validation_errors_server_side(self):
         cases = {"age": "6", "age2": "19", "email": "pas-un-email", "phone": "abc",
-                 "parent_name": "", "youth_first_name": "A", "preferred_language": "de",
-                 "experience_level": "expert"}
+                 "youth_first_name": "A", "experience_level": "expert"}
         for field, value in cases.items():
             real = "age" if field == "age2" else field
             r = self.register(**{real: value})
             self.assertEqual(r.status_code, 422, field)
-        r = self.register(interests=[])
-        self.assertEqual(r.status_code, 422)
         r = self.register(consent="")
         self.assertEqual(r.status_code, 422)
         r = self.register(message="x" * 1001)
         self.assertEqual(r.status_code, 422)
         self.assertEqual(self.db().execute("SELECT COUNT(*) FROM registrations").fetchone()[0], 0)
 
+    def test_simple_form_only_needs_name_age_phone(self):
+        r = self.register(parent_name="", email="", interests=[], experience_level="", preferred_language="",
+                          message="")
+        self.assertEqual(r.status_code, 302)
+        row = self.db().execute("SELECT parent_name, email, experience_level, preferred_language FROM registrations").fetchone()
+        self.assertEqual(tuple(row), ("Parent", "", "beginner", "ar"))
+        # même enfant, même téléphone : pas de doublon (sans email la clé est le téléphone)
+        self.register(parent_name="", email="", interests=[], experience_level="", preferred_language="", message="")
+        self.assertEqual(self.db().execute("SELECT COUNT(*) FROM registrations").fetchone()[0], 1)
+        self.assertEqual(self.register(age="18").status_code, 422)  # le club accueille jusqu'à 17 ans
+
     def test_validation_messages_follow_language_and_keep_values(self):
         self.client.get("/lang/fr")
         r = self.register(age="6", parent_name="Parent Test")
         import html as htmllib
         html = htmllib.unescape(r.get_data(as_text=True))
-        self.assertIn("L'âge doit être un nombre entre 7 et 18.", html)
+        self.assertIn("L'âge doit être compris entre 7 et 17 ans.", html)
         self.assertIn("Parent Test", html)
 
     def test_unknown_interest_values_are_ignored(self):
@@ -444,7 +457,7 @@ class TestAdminRegistrations(Base):
 
     def test_dashboard_stats_computed_from_database(self):
         html = self.client.get("/admin/").get_data(as_text=True)
-        self.assertRegex(html, r'<span class="stat-n">3</span><span>Préinscriptions au total')
+        self.assertRegex(html, r'<span class="stat-n">3</span><span>Inscriptions au total')
         self.assertRegex(html, r'<span class="stat-n">3</span><span>Reçues ces 7')
         self.assertIn('value="1"', html)
         from yengineers.services.registrations import dashboard_stats
@@ -640,7 +653,7 @@ class TestAdminContent(Base):
         self.assertEqual(r.status_code, 302)
         self.client.get("/lang/fr")
         html = self.client.get("/").get_data(as_text=True)
-        self.assertIn("Nouveau titre FR", html)
+        self.assertIn("<span class=\"w\">Nouveau</span>", html)
         self.assertIn("+216 99 999 999", html)
         self.assertIn("https://facebook.com/youngengineers", html)
 

@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Tableau de bord</h1>
 <div class="stat-grid">
-  <div class="stat"><span class="stat-n">{{ stats.total }}</span><span>Préinscriptions au total</span></div>
+  <div class="stat"><span class="stat-n">{{ stats.total }}</span><span>Inscriptions au total</span></div>
   <div class="stat"><span class="stat-n">{{ stats.recent }}</span><span>Reçues ces 7 derniers jours</span></div>
   <div class="stat"><span class="stat-n">{{ stats.by_status['new'] }}</span><span>À traiter (nouveau)</span></div>
   <div class="stat"><span class="stat-n">{{ stats.by_status['contacted'] }}</span><span>Contactés</span></div>
@@ -15,7 +15,7 @@
     <div class="stat"><span class="stat-n">{{ club.active }}</span><span>Membres actifs</span></div>
     {% for g in club.by_group %}<div class="stat"><span class="stat-n">{{ g['n'] }}</span><span>{{ g['name'] }}</span></div>{% endfor %}
     <div class="stat"><span class="stat-n">{{ club.paid_month|money }}</span><span>DT encaissés ce mois</span></div>
-    <div class="stat"><span class="stat-n">{{ club.pending_registrations }}</span><span>Préinscriptions à confirmer</span></div>
+    <div class="stat"><span class="stat-n">{{ club.pending_registrations }}</span><span>Inscriptions à confirmer</span></div>
   </div>
   <h3>Prochaines séances</h3>
   {% if club.upcoming %}
@@ -48,7 +48,7 @@
 
 <section class="panel">
   <div class="panel-head">
-    <h2>Dernières préinscriptions</h2>
+    <h2>Dernières inscriptions</h2>
     <a href="{{ url_for('admin.registrations_list') }}">Tout voir →</a>
   </div>
   {% if stats.latest %}
@@ -68,7 +68,7 @@
   </table>
   </div>
   {% else %}
-  <p class="muted">Aucune préinscription reçue pour le moment.</p>
+  <p class="muted">Aucune inscription reçue pour le moment.</p>
   {% endif %}
 </section>
 {% endblock %}

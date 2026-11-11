@@ -1,0 +1,28 @@
+{# Petit robot animé (SVG inline, animations CSS uniquement — désactivées si l'utilisateur réduit les animations) #}
+<svg class="robot" viewBox="0 0 400 420" role="img" aria-label="{{ t('hero.robot_alt') }}" focusable="false">
+  <ellipse class="robot-shadow" cx="200" cy="396" rx="92" ry="12" fill="#000" opacity=".28"/>
+  <g class="gear gear-a" transform="translate(70 90)"><g class="gear-spin">
+    <circle r="26" fill="#12a8bd"/><circle r="10" fill="#0b1f3a"/>
+    <path d="M0-34v10M0 24v10M-34 0h10M24 0h10M-24-24l7 7M17 17l7 7M24-24l-7 7M-17 17l-7 7" stroke="#12a8bd" stroke-width="7" stroke-linecap="round"/></g></g>
+  <g class="gear gear-b" transform="translate(338 150)"><g class="gear-spin gear-spin-rev">
+    <circle r="18" fill="#3b7bff"/><circle r="7" fill="#0b1f3a"/>
+    <path d="M0-24v7M0 17v7M-24 0h7M17 0h7M-17-17l5 5M12 12l5 5M17-17l-5 5M-12 12l-5 5" stroke="#3b7bff" stroke-width="5" stroke-linecap="round"/></g></g>
+  <g transform="translate(310 40)"><g class="chip-float"><rect width="46" height="46" rx="10" fill="#0e2f5c" stroke="#2fd3e0" stroke-width="3"/><rect x="14" y="14" width="18" height="18" rx="3" fill="#2fd3e0"/>
+    <path d="M12 0v-8M23 0v-8M34 0v-8M12 46v8M23 46v8M34 46v8" stroke="#2fd3e0" stroke-width="3" stroke-linecap="round"/></g></g>
+  <g class="robot-float">
+    <g class="robot-antenna"><path d="M200 76V44" stroke="#9fb4d6" stroke-width="7" stroke-linecap="round"/><circle class="antenna-ball" cx="200" cy="36" r="13" fill="#ff8a1f"/></g>
+    <rect x="112" y="76" width="176" height="128" rx="44" fill="#f4f9ff"/>
+    <rect x="128" y="94" width="144" height="92" rx="30" fill="#0b1f3a"/>
+    <g class="eyes"><ellipse class="eye" cx="170" cy="138" rx="16" ry="20" fill="#2fd3e0"/><ellipse class="eye" cx="230" cy="138" rx="16" ry="20" fill="#2fd3e0"/>
+      <circle cx="176" cy="130" r="5" fill="#fff"/><circle cx="236" cy="130" r="5" fill="#fff"/></g>
+    <path class="smile" d="M184 168q16 12 32 0" fill="none" stroke="#ff8a1f" stroke-width="6" stroke-linecap="round"/>
+    <rect x="92" y="112" width="20" height="56" rx="10" fill="#3b7bff"/><rect x="288" y="112" width="20" height="56" rx="10" fill="#3b7bff"/>
+    <rect x="146" y="214" width="108" height="112" rx="34" fill="#1b5fe0"/>
+    <rect x="166" y="238" width="68" height="44" rx="14" fill="#0b1f3a"/>
+    <circle class="led led-1" cx="184" cy="260" r="7" fill="#2fd3e0"/><circle class="led led-2" cx="200" cy="260" r="7" fill="#ff8a1f"/><circle class="led led-3" cx="216" cy="260" r="7" fill="#fff"/>
+    <g class="arm arm-left"><rect x="98" y="226" width="52" height="22" rx="11" fill="#3b7bff"/><circle cx="104" cy="237" r="15" fill="#f4f9ff"/></g>
+    <g class="arm arm-right"><rect x="250" y="226" width="52" height="22" rx="11" fill="#3b7bff"/><circle cx="296" cy="237" r="15" fill="#f4f9ff"/></g>
+    <rect x="160" y="326" width="30" height="46" rx="14" fill="#f4f9ff"/><rect x="210" y="326" width="30" height="46" rx="14" fill="#f4f9ff"/>
+    <rect x="150" y="364" width="48" height="22" rx="11" fill="#ff8a1f"/><rect x="202" y="364" width="48" height="22" rx="11" fill="#ff8a1f"/>
+  </g>
+</svg>

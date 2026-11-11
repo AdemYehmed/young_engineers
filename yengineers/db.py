@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS club_groups (
     fee_millimes   INTEGER NOT NULL DEFAULT 0 CHECK (fee_millimes >= 0),
     notes          TEXT NOT NULL DEFAULT '',
     is_active      INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    capacity       INTEGER CHECK (capacity IS NULL OR capacity > 0),
     created_at     TEXT NOT NULL DEFAULT {now},
     updated_at     TEXT NOT NULL DEFAULT {now}
 );
@@ -218,9 +219,9 @@ _TOKENS = {
 
 
 DEFAULT_GROUPS = (
-    # Groupes décrits par le club : 12-18 ans (séances de 9h à 12h) et 7-11 ans (horaires à définir).
-    {"name": "12–18 ans", "age_min": 12, "age_max": 18, "default_start": "09:00", "default_end": "12:00"},
-    {"name": "7–11 ans", "age_min": 7, "age_max": 11, "default_start": "", "default_end": ""},
+    # Groupes du club (séances le dimanche) : 12-17 ans de 9h à 12h, 7-11 ans de 15h à 17h.
+    {"name": "12–17 ans", "age_min": 12, "age_max": 17, "default_start": "09:00", "default_end": "12:00"},
+    {"name": "7–11 ans", "age_min": 7, "age_max": 11, "default_start": "15:00", "default_end": "17:00"},
 )
 
 
@@ -391,6 +392,19 @@ def _migrate_registrations_postgres(db):
                        "CHECK (status IN ('new','contacted','waiting','confirmed','archived'))")
 
 
+def _migrate_groups(db, kind):
+    """Colonne « capacity » (places) et mise à jour des deux groupes par défaut s'ils n'ont pas été modifiés."""
+    if kind == "postgres":
+        db.execute("ALTER TABLE club_groups ADD COLUMN IF NOT EXISTS capacity INTEGER")
+    elif "capacity" not in [r[1] for r in db.execute("PRAGMA table_info(club_groups)")]:
+        db.execute("ALTER TABLE club_groups ADD COLUMN capacity INTEGER")
+    if not db.execute("SELECT 1 FROM club_groups WHERE name = '12–17 ans'").fetchone():
+        db.execute("UPDATE club_groups SET name = '12–17 ans', age_max = 17 "
+                   "WHERE name = '12–18 ans' AND age_min = 12 AND age_max = 18")
+    db.execute("UPDATE club_groups SET default_start = '15:00', default_end = '17:00' "
+               "WHERE name = '7–11 ans' AND default_start = '' AND default_end = ''")
+
+
 def _apply_text_migrations(db):
     """Met à jour les textes par défaut devenus obsolètes, SEULEMENT s'ils n'ont pas été modifiés à la main."""
     for key, old, new in TEXT_MIGRATIONS["settings"]:
@@ -451,6 +465,7 @@ def init_db(target, bootstrap_admin=None):
                                    "VALUES (?,?,?,?,?)", (g_["name"], g_["age_min"], g_["age_max"],
                                                           g_["default_start"], g_["default_end"]))
                 db.execute("INSERT INTO site_settings(key, value) VALUES ('_groups_seeded', '1')")
+            _migrate_groups(db, kind)
             _apply_text_migrations(db)
             if bootstrap_admin:
                 username, password_hash = bootstrap_admin

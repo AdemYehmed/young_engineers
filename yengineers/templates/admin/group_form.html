@@ -12,6 +12,8 @@
   <div><label for="default_start">Début (HH:MM)</label><input id="default_start" name="default_start" type="time" required value="{{ d.get('default_start', '') or '09:00' }}"></div>
   <div><label for="default_end">Fin (HH:MM)</label><input id="default_end" name="default_end" type="time" required value="{{ d.get('default_end', '') or '12:00' }}"></div>
   <div><label for="fee">Tarif mensuel (DT)</label><input id="fee" name="fee" inputmode="decimal" value="{{ (v.get('fee') if v else ((d.get('fee_millimes') or 0)|money if d.get('fee_millimes') else '')) }}"></div>
+  <div><label for="capacity">Places (facultatif)</label><input id="capacity" name="capacity" type="number" min="1" max="500" value="{{ d.get('capacity') if d.get('capacity') is not none else '' }}">
+    <p class="muted small">Si vous saisissez un nombre, le site affiche « places restantes » (= places − membres actifs). Vide : rien n'est affiché.</p></div>
   <div class="wide"><label for="notes">Notes</label><textarea id="notes" name="notes" rows="2" maxlength="1000">{{ d.get('notes', '') }}</textarea></div>
   <div class="wide"><label class="inline"><input type="checkbox" name="is_active" value="1" {{ 'checked' if (not row and not v) or d.get('is_active') }}> Groupe actif</label></div>
   <div class="wide actions"><button class="btn btn-primary" type="submit">Enregistrer</button></div>

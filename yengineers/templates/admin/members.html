@@ -20,5 +20,5 @@
     <td>{{ m['age'] }}</td><td>{{ m['group_name'] or '—' }}</td><td>{{ m['parent_name'] }}</td>
     <td><bdi dir="ltr">{{ m['phone'] }}</bdi></td>
     <td><span class="tag tag-{{ m['status'] }}">{{ MEMBER_LABELS[m['status']] }}</span></td></tr>{% endfor %}</tbody></table></div>
-{% else %}<p class="muted">Aucun membre. Confirmez une préinscription ou ajoutez un membre.</p>{% endif %}
+{% else %}<p class="muted">Aucun membre. Confirmez une inscription ou ajoutez un membre.</p>{% endif %}
 {% endblock %}

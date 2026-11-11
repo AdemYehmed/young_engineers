@@ -6,53 +6,80 @@
   <div class="container hero-grid">
     <div class="hero-copy">
       <p class="badge"><span class="dot" aria-hidden="true"></span>{{ t('hero.badge') }}</p>
-      <h1>{{ setting('hero_title') }}</h1>
+      <h1 class="hero-title">{% for w in setting('hero_title').split() %}<span class="w{{ ' hl' if loop.revindex <= 2 }}">{{ w }}</span> {% endfor %}</h1>
       <p class="lead">{{ setting('hero_subtitle') }}</p>
       <div class="hero-actions">
-        <a class="btn btn-accent" href="{{ url_for('public.register') }}">{{ setting('hero_cta_primary') }} {{ icon('arrow', 'flip-rtl') }}</a>
-        <a class="btn btn-ghost" href="#activities">{{ setting('hero_cta_secondary') }}</a>
+        <a class="btn btn-accent btn-lg" href="{{ url_for('public.register') }}">{{ setting('hero_cta_primary') }} {{ icon('arrow', 'flip-rtl') }}</a>
+        <a class="btn btn-ghost btn-lg" href="https://wa.me/{{ setting('whatsapp') }}?text={{ t('wa.text')|urlencode }}" target="_blank" rel="noopener noreferrer">{{ icon('whatsapp') }} {{ t('hero.whatsapp') }}</a>
       </div>
-      {% if setting('launch_notice') %}
-      <p class="launch-notice">{{ icon('rocket') }}<span>{{ setting('launch_notice') }}</span></p>
-      {% endif %}
+      <ul class="facts">
+        <li>{{ icon('calendar') }}{{ t('hero.fact_day') }}</li>
+        <li>{{ icon('users') }}{{ t('hero.fact_ages') }}</li>
+        <li>{{ icon('chip') }}{{ t('hero.fact_kit') }}</li>
+      </ul>
     </div>
-    <div class="hero-art">
-      <img src="{{ url_for('static', filename='img/hero.svg') }}" alt="" width="560" height="480">
-    </div>
+    <div class="hero-art">{% include '_robot.html' %}</div>
   </div>
 </section>
 
-<section class="section" id="about">
-  <div class="container about-grid">
-    <div class="about-art reveal">
-      <img src="{{ url_for('static', filename='img/about.svg') }}" alt="" width="520" height="400" loading="lazy">
-    </div>
-    <div class="reveal">
-      <p class="kicker">{{ t('about.kicker') }}</p>
-      <h2>{{ setting('about_title') }}</h2>
-      <p class="lead dark">{{ setting('about_text') }}</p>
-    </div>
-  </div>
+<section class="section" id="groups">
   <div class="container">
-    <h3 class="values-title reveal">{{ t('about.values_title') }}</h3>
-    <ul class="values-grid">
-      {% for key, ic in (('practice','wrench'), ('team','users'), ('problem','puzzle'), ('creativity','bulb'), ('careers','briefcase')) %}
-      <li class="value-card reveal">
-        <span class="value-icon">{{ icon(ic) }}</span>
-        <h4>{{ t('value.' ~ key ~ '.title') }}</h4>
-        <p>{{ t('value.' ~ key ~ '.text') }}</p>
+    <div class="section-head reveal">
+      <p class="kicker">{{ t('groups.kicker') }}</p>
+      <h2>{{ t('groups.title') }}</h2>
+      <p>{{ t('groups.intro') }}</p>
+    </div>
+    <ul class="group-grid">
+      {% for g in groups %}
+      <li class="group-card {{ 'g1' if loop.index is odd else 'g2' }} reveal d{{ loop.index }}">
+        <span class="level">{{ icon('star') }}{{ loop.index }} · {{ t('group.level.' ~ (loop.index if loop.index < 3 else 3)) }}</span>
+        <p class="ages"><bdi dir="ltr">{{ g['age_min'] }}–{{ g['age_max'] }}</bdi><small>{{ t('group.years') }}</small></p>
+        <ul class="when">
+          <li>{{ icon('calendar') }}{{ t('group.day') }}</li>
+          {% if g['default_start'] and g['default_end'] %}<li>{{ icon('clock') }}<bdi dir="ltr">{{ g['default_start'] }} – {{ g['default_end'] }}</bdi></li>{% endif %}
+        </ul>
+        <p class="text">{{ t('group.text') }}</p>
+        {% if g['seats_left'] is not none %}
+        <span class="seats">{% if g['seats_left'] == 0 %}{{ t('group.full') }}{% elif g['seats_left'] == 1 %}{{ t('group.seats_one') }}{% else %}{{ t('group.seats', n=g['seats_left']) }}{% endif %}</span>
+        {% endif %}
+        <a class="btn btn-accent" href="{{ url_for('public.register') }}">{{ t('group.cta') }} {{ icon('arrow', 'flip-rtl') }}</a>
       </li>
       {% endfor %}
     </ul>
   </div>
 </section>
 
-<section class="section section-alt" id="activities">
+<section class="section section-alt" id="how">
+  <div class="container">
+    <div class="section-head center reveal">
+      <p class="kicker">{{ t('loop.kicker') }}</p>
+      <h2>{{ t('loop.title') }}</h2>
+      <p>{{ setting('about_text') }}</p>
+    </div>
+    <ol class="loop">
+      {% for key in ('build', 'test', 'fix') %}
+      <li class="reveal d{{ loop.index }}">
+        <span class="num" aria-hidden="true">{{ loop.index }}</span>
+        <h3>{{ t('loop.' ~ key ~ '.title') }}</h3>
+        <p>{{ t('loop.' ~ key ~ '.text') }}</p>
+      </li>
+      {% endfor %}
+    </ol>
+    <div class="kit reveal">
+      <h3>{{ t('kit.title') }}</h3>
+      <ul>
+        {% for k in ('arduino', 'sensors', 'parts', 'code', 'robots') %}<li>{{ icon('star') }}{{ t('kit.' ~ k) }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="program">
   <div class="container">
     <div class="section-head reveal">
       <p class="kicker">{{ t('activities.kicker') }}</p>
       <h2>{{ t('activities.title') }}</h2>
-      <p class="muted">{{ t('activities.intro') }}</p>
+      <p>{{ t('activities.intro') }}</p>
     </div>
     {% if activities %}
     <ul class="cards">
@@ -68,30 +95,48 @@
       </li>
       {% endfor %}
     </ul>
-    <p class="note">{{ t('activities.note') }}</p>
     {% else %}
     <p class="muted center">{{ t('activities.empty') }}</p>
     {% endif %}
   </div>
 </section>
 
-<section class="section prereg" id="preregistration">
-  <div class="container prereg-inner reveal">
-    <p class="kicker light">{{ t('prereg.kicker') }}</p>
-    <h2>{{ setting('prereg_title') }}</h2>
-    <p class="lead">{{ setting('prereg_text') }}</p>
-    <ol class="steps">
-      <li><span class="step-n">1</span>{{ t('prereg.step1') }}</li>
-      <li><span class="step-n">2</span>{{ t('prereg.step2') }}</li>
-      <li><span class="step-n">3</span>{{ t('prereg.step3') }}</li>
-    </ol>
-    <a class="btn btn-accent btn-lg" href="{{ url_for('public.register') }}">{{ t('prereg.cta') }} {{ icon('arrow', 'flip-rtl') }}</a>
-    <p class="fine">{{ t('prereg.disclaimer') }}</p>
+<section class="section section-alt" id="trust">
+  <div class="container">
+    <div class="section-head reveal">
+      <p class="kicker">{{ t('trust.kicker') }}</p>
+      <h2>{{ t('trust.title') }}</h2>
+    </div>
+    <ul class="trust">
+      {% for n in (1, 2, 3, 4) %}
+      <li class="reveal">
+        <span class="tick">{{ icon('check') }}</span>
+        <div><h3>{{ t('trust.' ~ n ~ '.title') }}</h3><p>{{ t('trust.' ~ n ~ '.text') }}</p></div>
+      </li>
+      {% endfor %}
+    </ul>
   </div>
 </section>
 
+{% if photos %}
+<section class="section" id="photos">
+  <div class="container">
+    <div class="section-head reveal">
+      <p class="kicker">{{ icon('camera') }} {{ t('nav.gallery') }}</p>
+      <h2>{{ t('photos.title') }}</h2>
+    </div>
+    <ul class="photo-strip">
+      {% for p in photos %}
+      <li class="reveal"><img src="{{ file_url(p['filename']) }}" alt="{{ p['title'] or p['caption'] or '' }}" loading="lazy" width="400" height="400"></li>
+      {% endfor %}
+    </ul>
+    <p class="center"><a class="btn btn-ghost" href="{{ url_for('public.gallery') }}">{{ t('photos.more') }} {{ icon('arrow', 'flip-rtl') }}</a></p>
+  </div>
+</section>
+{% endif %}
+
 {% if faqs %}
-<section class="section" id="faq">
+<section class="section {{ '' if photos else '' }}" id="faq">
   <div class="container narrow">
     <div class="section-head reveal">
       <p class="kicker">{{ t('faq.kicker') }}</p>
@@ -109,24 +154,36 @@
 </section>
 {% endif %}
 
-<section class="section section-alt" id="contact">
-  <div class="container narrow">
-    <div class="section-head reveal">
+<section class="section" id="contact">
+  <div class="container">
+    <div class="cta-band reveal">
+      <h2>{{ t('cta.title') }}</h2>
+      <p>{{ t('cta.text') }}</p>
+      <div class="cta-actions">
+        <a class="btn btn-accent btn-lg" href="{{ url_for('public.register') }}">{{ setting('hero_cta_primary') }} {{ icon('arrow', 'flip-rtl') }}</a>
+        <a class="btn btn-ghost btn-lg" href="https://wa.me/{{ setting('whatsapp') }}?text={{ t('wa.text')|urlencode }}" target="_blank" rel="noopener noreferrer">{{ icon('whatsapp') }} {{ t('contact.whatsapp') }}</a>
+      </div>
+    </div>
+
+    <div class="section-head reveal" id="find-us">
       <p class="kicker">{{ t('contact.kicker') }}</p>
       <h2>{{ t('contact.title') }}</h2>
     </div>
     <ul class="contact-grid">
-      <li class="contact-card reveal">{{ icon('mail') }}<span class="label">{{ t('contact.email') }}</span>
-        <a href="mailto:{{ setting('email') }}"><bdi dir="ltr">{{ setting('email') }}</bdi></a></li>
-      <li class="contact-card reveal">{{ icon('phone') }}<span class="label">{{ t('contact.phone') }}</span>
-        <a href="tel:{{ setting('phone')|replace(' ', '') }}"><bdi dir="ltr">{{ setting('phone') }}</bdi></a></li>
-      <li class="contact-card reveal">{{ icon('pin') }}<span class="label">{{ t('contact.location') }}</span>
-        <span>{{ setting('location') }}</span></li>
+      <li class="contact-card reveal"><span class="label">{{ icon('pin') }}{{ t('contact.address') }}</span>
+        <span>{{ setting('location') }}</span>
+        <a class="btn btn-ghost btn-sm" href="{{ setting('map_url') }}" target="_blank" rel="noopener noreferrer">{{ icon('map') }} {{ t('contact.map') }}</a></li>
+      <li class="contact-card reveal d1"><span class="label">{{ icon('whatsapp') }}{{ t('contact.whatsapp') }}</span>
+        <a href="https://wa.me/{{ setting('whatsapp') }}" target="_blank" rel="noopener noreferrer"><bdi dir="ltr">{{ setting('phone') }}</bdi></a>
+        <span class="muted">{{ t('contact.hours') }}</span></li>
+      <li class="contact-card reveal d2"><span class="label">{{ icon('phone') }}{{ t('contact.phone') }}</span>
+        <a href="tel:{{ setting('phone')|replace(' ', '') }}"><bdi dir="ltr">{{ setting('phone') }}</bdi></a>
+        <a class="btn btn-ghost btn-sm" href="tel:{{ setting('phone')|replace(' ', '') }}">{{ icon('phone') }} {{ t('contact.call') }}</a></li>
     </ul>
     {% if SOCIALS %}
     <ul class="social-list center" aria-label="{{ t('contact.social') }}">
       {% for name, url in SOCIALS %}
-      <li><a class="btn btn-ghost btn-sm dark" href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ name|capitalize }}</a></li>
+      <li><a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ name|capitalize }}</a></li>
       {% endfor %}
     </ul>
     {% endif %}

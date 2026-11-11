@@ -139,7 +139,7 @@ def dashboard():
                            club=club.club_summary(db, today, today[:7]))
 
 
-# ------------------------------------------------------------ préinscriptions
+# ------------------------------------------------------------ inscriptions
 def _page():
     try:
         return max(1, int(request.args.get("page", "1")))
@@ -209,7 +209,7 @@ def registration_detail(reg_id):
     row = _get_registration(reg_id)
     errors, values = {}, None
     if request.method == "POST":
-        data, errors = regs.validate(request.form, require_consent=False)
+        data, errors = regs.validate(request.form, require_consent=False, max_age=18)
         status = request.form.get("status", row["status"])
         note = regs.clean_text(request.form.get("admin_note"), multiline=True)[:2000]
         if status not in regs.STATUSES:
@@ -218,13 +218,13 @@ def registration_detail(reg_id):
             try:
                 regs.update_registration(get_db(), reg_id, data, status, note)
             except IntegrityErrors:
-                errors["email"] = ("Une autre préinscription existe déjà avec cet email et ce prénom.", {})
+                errors["email"] = ("Une autre inscription existe déjà avec cet email et ce prénom.", {})
             else:
                 if status == "confirmed":
                     _ensure_member(reg_id)
-                    flash("Préinscription confirmée : le membre est dans la liste des membres.", "success")
+                    flash("Inscription confirmée : le membre est dans la liste des membres.", "success")
                 else:
-                    flash("Préinscription mise à jour.", "success")
+                    flash("Inscription mise à jour.", "success")
                 return redirect(url_for("admin.registration_detail", reg_id=reg_id))
         values = dict(request.form)
         values["interests"] = request.form.getlist("interests")
@@ -258,7 +258,7 @@ def registration_status(reg_id):
                    (status, reg_id))
     if status == "confirmed":
         _ensure_member(reg_id)
-        flash("Préinscription confirmée : le membre est dans la liste des membres.", "success")
+        flash("Inscription confirmée : le membre est dans la liste des membres.", "success")
     else:
         flash("Statut mis à jour.", "success")
     return redirect(security.safe_next(request.form.get("next")) or
@@ -277,9 +277,9 @@ def registration_delete(reg_id):
         db = get_db()
         with db:
             db.execute("DELETE FROM registrations WHERE id = ?", (reg_id,))
-        flash(f"Préinscription {row['reference']} supprimée" + (" (une sauvegarde a été créée avant)." if cfg["DB_KIND"] == "sqlite" else "."), "success")
+        flash(f"Inscription {row['reference']} supprimée" + (" (une sauvegarde a été créée avant)." if cfg["DB_KIND"] == "sqlite" else "."), "success")
         return redirect(url_for("admin.registrations_list"))
-    return render_template("admin/confirm_delete.html", what=f"la préinscription {row['reference']} "
+    return render_template("admin/confirm_delete.html", what=f"l'inscription {row['reference']} "
                            f"({row['youth_first_name']})", action=url_for("admin.registration_delete", reg_id=reg_id),
                            back=url_for("admin.registration_detail", reg_id=reg_id))
 

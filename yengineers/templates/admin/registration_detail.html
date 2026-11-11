@@ -1,10 +1,10 @@
 {% extends 'admin/base.html' %}
-{% block title %}Préinscription {{ r['reference'] }}{% endblock %}
+{% block title %}Inscription {{ r['reference'] }}{% endblock %}
 {% block content %}
 {% set v = values or {} %}
 {% set cur_interests = v.get('interests') if values else (r['interests'] or '').split(',') %}
 <div class="panel-head">
-  <h1>Préinscription <bdi dir="ltr">{{ r['reference'] }}</bdi></h1>
+  <h1>Inscription <bdi dir="ltr">{{ r['reference'] }}</bdi></h1>
   <a href="{{ url_for('admin.registrations_list') }}">← Retour à la liste</a>
 </div>
 <p class="muted">Reçue le {{ r['created_at']|localdt }} · Consentement enregistré le {{ r['consent_at']|localdt }} · Dernière modification {{ r['updated_at']|localdt }}</p>

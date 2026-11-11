@@ -15,7 +15,7 @@
   <a class="brand" href="{{ url_for('admin.dashboard') }}">Young Engineers <small>Administration</small></a>
   <nav class="topnav" aria-label="Navigation d'administration">
     <a href="{{ url_for('admin.dashboard') }}" {% if request.endpoint == 'admin.dashboard' %}aria-current="page"{% endif %}>Tableau de bord</a>
-    <a href="{{ url_for('admin.registrations_list') }}" {% if request.endpoint and request.endpoint.startswith('admin.registration') %}aria-current="page"{% endif %}>Préinscriptions</a>
+    <a href="{{ url_for('admin.registrations_list') }}" {% if request.endpoint and request.endpoint.startswith('admin.registration') %}aria-current="page"{% endif %}>Inscriptions</a>
     <a href="{{ url_for('admin.members_list') }}" {% if request.endpoint and (request.endpoint.startswith('admin.member') or request.endpoint.startswith('admin.group')) %}aria-current="page"{% endif %}>Membres</a>
     <a href="{{ url_for('admin.sessions_list') }}" {% if request.endpoint and request.endpoint.startswith('admin.session') %}aria-current="page"{% endif %}>Séances</a>
     <a href="{{ url_for('admin.calendar') }}" {% if request.endpoint == 'admin.calendar' %}aria-current="page"{% endif %}>Calendrier</a>

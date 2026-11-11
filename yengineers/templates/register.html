@@ -1,29 +1,40 @@
 {% extends 'base.html' %}
 {% from '_macros.html' import icon, field_error with context %}
 {% block title %}{{ t('form.title') }} — {{ setting('club_name') }}{% endblock %}
+{% block sticky %}{% endblock %}
 {% block content %}
-{% set labels = {'parent_name': 'form.parent_name', 'youth_first_name': 'form.youth_first_name', 'age': 'form.age', 'phone': 'form.phone', 'email': 'form.email', 'preferred_language': 'form.language', 'interests': 'form.interests', 'experience_level': 'form.experience', 'message': 'form.message', 'consent': 'form.consent_link'} %}
-<section class="section form-section">
-  <div class="container narrow">
-    <p class="kicker">{{ t('prereg.kicker') }}</p>
-    <h1 class="h2">{{ t('form.title') }}</h1>
-    <p class="muted">{{ t('form.intro') }}</p>
-    <p class="notice">{{ icon('rocket') }}<span>{{ t('form.notice') }}</span></p>
-
-    {% if errors %}
-    <div class="error-summary" role="alert" tabindex="-1" id="error-summary">
-      <strong>{{ t('form.errors_title') }}</strong>
-      <ul>
-        {% for name, err in errors.items() %}
-        <li><a href="#f-{{ name }}">{{ t(labels.get(name, 'form.title')) }}</a> — {{ t(err[0], **err[1]) }}</li>
-        {% endfor %}
+{% set labels = {'parent_name': 'form.parent_name', 'youth_first_name': 'form.child', 'age': 'form.age', 'phone': 'form.phone', 'email': 'form.email', 'message': 'form.message', 'consent': 'form.consent_link', 'preferred_language': 'form.title', 'experience_level': 'form.title'} %}
+{% set has_more_error = errors.get('parent_name') or errors.get('email') or errors.get('message') %}
+<section class="form-section">
+  <div class="container register-grid">
+    <aside class="register-aside" aria-hidden="false">
+      {% include '_robot.html' %}
+      <p class="kicker">{{ t('hero.badge') }}</p>
+      <h1 class="h2">{{ setting('hero_title') }}</h1>
+      <ul class="perks">
+        <li>{{ icon('calendar') }}{{ t('hero.fact_day') }}</li>
+        <li>{{ icon('users') }}{{ t('hero.fact_ages') }}</li>
+        <li>{{ icon('chip') }}{{ t('hero.fact_kit') }}</li>
       </ul>
-    </div>
-    {% endif %}
+    </aside>
 
-    <form class="form" method="post" action="{{ url_for('public.register') }}" id="prereg-form"
+    <form class="form" method="post" action="{{ url_for('public.register') }}" id="register-form" novalidate
           data-msg-required="{{ t('err.required') }}" data-msg-email="{{ t('err.email') }}"
           data-msg-phone="{{ t('err.phone') }}" data-msg-sending="{{ t('form.sending') }}">
+      <h2 class="form-card-title">{{ t('form.title') }}</h2>
+      <p class="form-intro">{{ t('form.intro') }}</p>
+
+      {% if errors %}
+      <div class="error-summary" role="alert" tabindex="-1" id="error-summary">
+        <strong>{{ t('form.errors_title') }}</strong>
+        <ul>
+          {% for name, err in errors.items() %}
+          <li><a href="#f-{{ name }}">{{ t(labels.get(name, 'form.title')) }}</a> — {{ t(err[0], **err[1]) }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="form_token" value="{{ form_token }}">
       <div class="hp" aria-hidden="true">
@@ -31,99 +42,64 @@
         <input type="text" id="company_website" name="company_website" tabindex="-1" autocomplete="off">
       </div>
 
-      <div class="field {{ 'has-error' if errors.get('parent_name') }}">
-        <label for="f-parent_name">{{ t('form.parent_name') }} <span class="req" aria-hidden="true">*</span></label>
-        <input id="f-parent_name" name="parent_name" type="text" required minlength="2" maxlength="100"
-               autocomplete="name" value="{{ values.get('parent_name', '') }}"
-               {% if errors.get('parent_name') %}aria-invalid="true" aria-describedby="err-parent_name"{% endif %}>
-        {{ field_error(errors, 'parent_name') }}
+      <div class="field {{ 'has-error' if errors.get('youth_first_name') }}">
+        <label for="f-youth_first_name">{{ t('form.child') }} <span class="req" aria-hidden="true">*</span></label>
+        <input id="f-youth_first_name" name="youth_first_name" type="text" required minlength="2" maxlength="60"
+               autocomplete="off" value="{{ values.get('youth_first_name', '') }}"
+               {% if errors.get('youth_first_name') %}aria-invalid="true" aria-describedby="err-youth_first_name"{% endif %}>
+        {{ field_error(errors, 'youth_first_name') }}
       </div>
 
-      <div class="field-row">
-        <div class="field {{ 'has-error' if errors.get('youth_first_name') }}">
-          <label for="f-youth_first_name">{{ t('form.youth_first_name') }} <span class="req" aria-hidden="true">*</span></label>
-          <input id="f-youth_first_name" name="youth_first_name" type="text" required minlength="2" maxlength="60"
-                 autocomplete="off" value="{{ values.get('youth_first_name', '') }}"
-                 {% if errors.get('youth_first_name') %}aria-invalid="true" aria-describedby="err-youth_first_name"{% endif %}>
-          {{ field_error(errors, 'youth_first_name') }}
-        </div>
-        <div class="field {{ 'has-error' if errors.get('age') }}">
-          <label for="f-age">{{ t('form.age') }} <span class="req" aria-hidden="true">*</span></label>
-          <select id="f-age" name="age" required {% if errors.get('age') %}aria-invalid="true" aria-describedby="err-age"{% endif %}>
-            <option value="" disabled {{ 'selected' if not values.get('age') }}>—</option>
-            {% for a in range(7, 19) %}
-            <option value="{{ a }}" {{ 'selected' if values.get('age')|string == a|string }}>{{ a }}</option>
-            {% endfor %}
-          </select>
-          {{ field_error(errors, 'age') }}
+      <div class="field {{ 'has-error' if errors.get('age') }}">
+        <label for="f-age">{{ t('form.age') }} <span class="req" aria-hidden="true">*</span></label>
+        <select id="f-age" name="age" required aria-describedby="group-hint{{ ' err-age' if errors.get('age') }}"
+                {% if errors.get('age') %}aria-invalid="true"{% endif %}>
+          <option value="" disabled {{ 'selected' if not values.get('age') }}>{{ t('form.age_pick') }}</option>
+          {% for a in range(7, max_age + 1) %}
+          <option value="{{ a }}" {{ 'selected' if values.get('age')|string == a|string }}>{{ a }}</option>
+          {% endfor %}
+        </select>
+        {{ field_error(errors, 'age') }}
+        <div class="group-hint" id="group-hint" aria-live="polite">
+          {% for g in groups %}
+          <span class="gh" hidden data-min="{{ g['age_min'] }}" data-max="{{ g['age_max'] }}">{{ icon('calendar') }}
+            <span>{{ t('form.group_for') }} <bdi dir="ltr">{{ g['age_min'] }}–{{ g['age_max'] }}</bdi> · {{ t('group.day') }}{% if g['default_start'] %} · <bdi dir="ltr">{{ g['default_start'] }}–{{ g['default_end'] }}</bdi>{% endif %}</span></span>
+          {% endfor %}
         </div>
       </div>
 
-      <div class="field-row">
-        <div class="field {{ 'has-error' if errors.get('phone') }}">
-          <label for="f-phone">{{ t('form.phone') }} <span class="req" aria-hidden="true">*</span></label>
-          <input id="f-phone" name="phone" type="tel" required inputmode="tel" maxlength="30" autocomplete="tel"
-                 dir="ltr" pattern="\+?[0-9][0-9 .\-()]{6,24}" value="{{ values.get('phone', '') }}"
-                 aria-describedby="hint-phone{{ ' err-phone' if errors.get('phone') }}"
-                 {% if errors.get('phone') %}aria-invalid="true"{% endif %}>
-          <p class="hint" id="hint-phone">{{ t('form.phone_hint') }} <bdi dir="ltr">+216 25 676 360</bdi></p>
-          {{ field_error(errors, 'phone') }}
+      <div class="field {{ 'has-error' if errors.get('phone') }}">
+        <label for="f-phone">{{ t('form.phone') }} <span class="req" aria-hidden="true">*</span></label>
+        <input id="f-phone" name="phone" type="tel" required inputmode="tel" maxlength="30" autocomplete="tel"
+               dir="ltr" pattern="\+?[0-9][0-9 .\-\(\)]{6,24}" value="{{ values.get('phone', '') }}"
+               aria-describedby="hint-phone{{ ' err-phone' if errors.get('phone') }}"
+               {% if errors.get('phone') %}aria-invalid="true"{% endif %}>
+        <p class="hint" id="hint-phone">{{ t('form.phone_hint') }} <bdi dir="ltr">{{ setting('phone') }}</bdi></p>
+        {{ field_error(errors, 'phone') }}
+      </div>
+
+      <details class="more" {{ 'open' if has_more_error }}>
+        <summary>{{ t('form.more') }}</summary>
+        <div class="field {{ 'has-error' if errors.get('parent_name') }}">
+          <label for="f-parent_name">{{ t('form.parent_name') }}</label>
+          <input id="f-parent_name" name="parent_name" type="text" maxlength="100" autocomplete="name"
+                 value="{{ values.get('parent_name', '') }}">
+          {{ field_error(errors, 'parent_name') }}
         </div>
         <div class="field {{ 'has-error' if errors.get('email') }}">
-          <label for="f-email">{{ t('form.email') }} <span class="req" aria-hidden="true">*</span></label>
-          <input id="f-email" name="email" type="email" required maxlength="254" autocomplete="email" dir="ltr"
+          <label for="f-email">{{ t('form.email') }}</label>
+          <input id="f-email" name="email" type="email" maxlength="254" autocomplete="email" dir="ltr"
                  value="{{ values.get('email', '') }}"
                  {% if errors.get('email') %}aria-invalid="true" aria-describedby="err-email"{% endif %}>
           {{ field_error(errors, 'email') }}
         </div>
-      </div>
-
-      <div class="field {{ 'has-error' if errors.get('preferred_language') }}">
-        <label for="f-preferred_language">{{ t('form.language') }} <span class="req" aria-hidden="true">*</span></label>
-        <select id="f-preferred_language" name="preferred_language" required
-                {% if errors.get('preferred_language') %}aria-invalid="true" aria-describedby="err-preferred_language"{% endif %}>
-          {% set chosen = values.get('preferred_language') or lang %}
-          {% for code in LANGS %}
-          <option value="{{ code }}" {{ 'selected' if chosen == code }}>{{ NATIVE_NAMES[code] }}</option>
-          {% endfor %}
-        </select>
-        {{ field_error(errors, 'preferred_language') }}
-      </div>
-
-      <fieldset class="field {{ 'has-error' if errors.get('interests') }}" id="f-interests">
-        <legend>{{ t('form.interests') }} <span class="req" aria-hidden="true">*</span></legend>
-        <p class="hint">{{ t('form.interests_hint') }}</p>
-        <div class="chips">
-          {% for i in interests %}
-          <label class="chip">
-            <input type="checkbox" name="interests" value="{{ i }}" {{ 'checked' if i in values.get('interests', []) }}>
-            <span>{{ t('interest.' ~ i) }}</span>
-          </label>
-          {% endfor %}
+        <div class="field {{ 'has-error' if errors.get('message') }}">
+          <label for="f-message">{{ t('form.message') }}</label>
+          <textarea id="f-message" name="message" rows="3" maxlength="1000" aria-describedby="hint-message">{{ values.get('message', '') }}</textarea>
+          <p class="hint" id="hint-message">{{ t('form.message_hint') }}</p>
+          {{ field_error(errors, 'message') }}
         </div>
-        {{ field_error(errors, 'interests') }}
-      </fieldset>
-
-      <fieldset class="field {{ 'has-error' if errors.get('experience_level') }}" id="f-experience_level">
-        <legend>{{ t('form.experience') }} <span class="req" aria-hidden="true">*</span></legend>
-        <div class="chips">
-          {% for lv in levels %}
-          <label class="chip">
-            <input type="radio" name="experience_level" value="{{ lv }}" required {{ 'checked' if values.get('experience_level') == lv }}>
-            <span>{{ t('level.' ~ lv) }}</span>
-          </label>
-          {% endfor %}
-        </div>
-        {{ field_error(errors, 'experience_level') }}
-      </fieldset>
-
-      <div class="field {{ 'has-error' if errors.get('message') }}">
-        <label for="f-message">{{ t('form.message') }}</label>
-        <textarea id="f-message" name="message" rows="4" maxlength="1000"
-                  aria-describedby="hint-message">{{ values.get('message', '') }}</textarea>
-        <p class="hint" id="hint-message">{{ t('form.message_hint') }}</p>
-        {{ field_error(errors, 'message') }}
-      </div>
+      </details>
 
       <div class="field consent {{ 'has-error' if errors.get('consent') }}">
         <label class="check">
@@ -137,7 +113,8 @@
       </div>
 
       <div class="form-actions">
-        <button class="btn btn-accent btn-lg" type="submit">{{ t('form.submit') }}</button>
+        <button class="btn btn-accent btn-lg" type="submit">{{ t('form.submit') }} {{ icon('arrow', 'flip-rtl') }}</button>
+        <p class="next-note">{{ icon('phone') }}<span><strong>{{ t('form.next_title') }}</strong> {{ t('form.next_text') }}</span></p>
         <a class="btn btn-link" href="{{ url_for('public.home') }}">{{ t('form.back_home') }}</a>
       </div>
     </form>

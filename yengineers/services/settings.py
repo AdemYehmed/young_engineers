@@ -15,23 +15,20 @@ SETTING_GROUPS = [
     ("Section principale (hero)", [
         ("hero_title", "Titre principal", "text", True),
         ("hero_subtitle", "Sous-titre", "textarea", True),
-        ("hero_cta_primary", "Bouton principal", "text", True),
+        ("hero_cta_primary", "Bouton principal (Inscrivez-vous)", "text", True),
         ("hero_cta_secondary", "Bouton secondaire", "text", True),
-        ("launch_notice", "Message sur la date de lancement", "textarea", True),
     ]),
     ("Présentation du club", [
         ("about_title", "Titre de la présentation", "text", True),
         ("about_text", "Texte de présentation", "textarea", True),
     ]),
-    ("Section préinscription", [
-        ("prereg_title", "Titre", "text", True),
-        ("prereg_text", "Texte explicatif", "textarea", True),
-    ]),
     ("Coordonnées", [
         ("club_name", "Nom du club", "text", False),
         ("email", "Email de contact", "email", False),
         ("phone", "Téléphone", "text", False),
-        ("location", "Ville / localisation affichée", "text", True),
+        ("whatsapp", "WhatsApp (chiffres avec indicatif, ex. 21625676360)", "digits", False),
+        ("location", "Adresse affichée", "text", True),
+        ("map_url", "Lien « Voir sur la carte » (https://, lien Google Maps)", "url", False),
     ]),
     ("Réseaux sociaux (liens https:// — laisser vide pour masquer)", [
         ("social_facebook", "Facebook", "url", False),
@@ -87,12 +84,15 @@ def validate_and_collect(form):
                 if kind == "email" and raw and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", raw):
                     errors.append(f"{label} : adresse email invalide.")
                     continue
+                if kind == "digits" and raw and not re.fullmatch(r"[0-9]{8,15}", raw):
+                    errors.append(f"{label} : 8 à 15 chiffres, sans + ni espaces.")
+                    continue
                 if kind == "int":
                     if not raw.isdigit() or not 1 <= int(raw) <= 120:
                         errors.append(f"{label} : nombre entre 1 et 120.")
                         continue
                 required = key in {"club_name", "email"} or (
-                    translatable and key not in {"legal_extra", "launch_notice"}
+                    translatable and key not in {"legal_extra"}
                 )
                 if required and not raw:
                     errors.append(f"{label}{suffix} : champ obligatoire.")

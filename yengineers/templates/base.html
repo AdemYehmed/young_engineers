@@ -8,15 +8,16 @@
   <meta name="theme-color" content="#0b1f3a">
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/noscript.css') }}"></noscript>
   <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
 </head>
 <body class="lang-{{ lang }}">
   <a class="skip-link" href="#main">{{ t('a11y.skip') }}</a>
 
   <header class="site-header" id="top">
-    <div class="container header-inner">
+    <div class="header-inner">
       <a class="brand" href="{{ url_for('public.home') }}">
-        <img src="{{ logo_url }}" alt="{{ t('a11y.logo') }}" width="44" height="44">
+        <img src="{{ logo_url }}" alt="{{ t('a11y.logo') }}" width="40" height="40">
         <span class="brand-name">{{ setting('club_name') }}</span>
       </a>
 
@@ -27,10 +28,9 @@
       <nav id="site-nav" class="site-nav" aria-label="{{ t('nav.main') }}">
         <ul class="nav-links">
           <li><a href="{{ url_for('public.home') }}">{{ t('nav.home') }}</a></li>
-          <li><a href="{{ url_for('public.home') }}#about">{{ t('nav.about') }}</a></li>
-          <li><a href="{{ url_for('public.home') }}#activities">{{ t('nav.activities') }}</a></li>
+          <li><a href="{{ url_for('public.home') }}#groups">{{ t('nav.groups') }}</a></li>
+          <li><a href="{{ url_for('public.home') }}#program">{{ t('nav.program') }}</a></li>
           {% if has_gallery %}<li><a href="{{ url_for('public.gallery') }}">{{ t('nav.gallery') }}</a></li>{% endif %}
-          <li><a href="{{ url_for('public.register') }}">{{ t('nav.register') }}</a></li>
           <li><a href="{{ url_for('public.home') }}#contact">{{ t('nav.contact') }}</a></li>
         </ul>
         <div class="nav-tools">
@@ -74,9 +74,10 @@
       <div>
         <h2 class="footer-title">{{ t('contact.kicker') }}</h2>
         <ul class="footer-list">
-          <li>{{ icon('mail') }}<a href="mailto:{{ setting('email') }}"><bdi dir="ltr">{{ setting('email') }}</bdi></a></li>
+          <li>{{ icon('whatsapp') }}<a href="https://wa.me/{{ setting('whatsapp') }}" target="_blank" rel="noopener noreferrer">{{ t('contact.whatsapp') }}</a></li>
           <li>{{ icon('phone') }}<a href="tel:{{ setting('phone')|replace(' ', '') }}"><bdi dir="ltr">{{ setting('phone') }}</bdi></a></li>
-          <li>{{ icon('pin') }}<span>{{ setting('location') }}</span></li>
+          <li>{{ icon('mail') }}<a href="mailto:{{ setting('email') }}"><bdi dir="ltr">{{ setting('email') }}</bdi></a></li>
+          <li>{{ icon('map') }}<a href="{{ setting('map_url') }}" target="_blank" rel="noopener noreferrer">{{ t('contact.map') }}</a></li>
         </ul>
         {% if SOCIALS %}
         <ul class="social-list" aria-label="{{ t('contact.social') }}">
@@ -100,5 +101,12 @@
       <span>© {{ setting('club_name') }} — {{ t('footer.rights') }}</span>
     </div>
   </footer>
+
+  {% block sticky %}
+  <div class="sticky-cta">
+    <a class="btn btn-accent" href="{{ url_for('public.register') }}">{{ t('nav.cta') }} {{ icon('arrow', 'flip-rtl') }}</a>
+    <a class="btn btn-ghost" href="https://wa.me/{{ setting('whatsapp') }}?text={{ t('wa.text')|urlencode }}" target="_blank" rel="noopener noreferrer" aria-label="{{ t('contact.whatsapp') }}">{{ icon('whatsapp') }}</a>
+  </div>
+  {% endblock %}
 </body>
 </html>

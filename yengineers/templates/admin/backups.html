@@ -8,11 +8,11 @@
   <ul>
     <li>Depuis votre ordinateur : <code>python scripts/backup_db.py</code> avec la variable <code>DATABASE_URL</code> (nécessite <code>pg_dump</code>).</li>
     <li>Ou depuis les sauvegardes de votre hébergeur de base (plan payant chez Render, ou Neon).</li>
-    <li>Export rapide des préinscriptions : bouton CSV de la page « Préinscriptions ».</li>
+    <li>Export rapide des inscriptions : bouton CSV de la page « Inscriptions ».</li>
   </ul>
 </div>
 {% else %}
-<p class="muted">Une sauvegarde est aussi créée automatiquement avant toute suppression d'une préinscription. La restauration se fait en ligne de commande (voir le README) : <code>python scripts/restore_db.py</code>.</p>
+<p class="muted">Une sauvegarde est aussi créée automatiquement avant toute suppression d'une inscription. La restauration se fait en ligne de commande (voir le README) : <code>python scripts/restore_db.py</code>.</p>
 <form method="post" class="panel">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <button class="btn btn-primary" type="submit">Créer une sauvegarde maintenant</button>

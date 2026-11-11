@@ -1,0 +1,5 @@
+/* Chargé seulement si JavaScript est désactivé : tout le contenu reste visible. */
+.reveal, .hero-title .w, .hero-copy .lead, .hero-actions, .facts, .next-steps li { opacity: 1 !important; transform: none !important; animation: none !important; }
+.site-nav { display: flex !important; position: static !important; flex-wrap: wrap; background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; flex-direction: row !important; }
+.nav-links { flex-direction: row !important; flex-wrap: wrap; }
+.nav-toggle { display: none !important; }

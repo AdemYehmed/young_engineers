@@ -1,25 +1,22 @@
-# Mise à jour : gestion du club (membres, séances, présences, paiements, galerie)
+# Mise à jour : nouveau design « Inscrivez-vous maintenant »
 
 ## Ce qui change
-- Préinscriptions : âges **7 à 18 ans**. Deux groupes créés automatiquement : **12–18 ans (09:00–12:00)** et **7–11 ans**.
-- Admin : bouton **Confirmer** sur une préinscription → crée le membre dans le bon groupe.
-- Admin : **Membres, Séances (répétition chaque semaine), Calendrier, Présences + commentaire de séance, Paiements par mois, Galerie** photos/vidéos.
-- Site public : page **Galerie** (visible seulement s'il y a des médias publics ; case « accord des parents » obligatoire pour publier).
-- Données dans la base (Supabase). Photos et vidéos : **sur le disque du VPS** (`instance/media`), seules leurs informations sont en base.
-- La base existante est migrée automatiquement au redémarrage : aucune donnée perdue.
+- Nouveau design (marine 60 % / bleu-turquoise 30 % / orange 10 %), police Cairo en local, robot animé, barre en verre, barre « Inscrivez-vous » fixe sur mobile. Arabe (RTL), français, anglais.
+- Plus aucun « préinscription » : « Inscrivez-vous maintenant » puis étape de confirmation (nous appelons le parent).
+- Formulaire simple : prénom de l'enfant, âge, téléphone du parent (le reste est facultatif, sous « Ajouter des détails »).
+- Groupes : 7–11 ans dimanche 15:00–17:00 ; 12–17 ans dimanche 09:00–12:00. L'âge maximum devient 17.
+- Adresse, bouton « Voir sur la carte », WhatsApp (21625676360).
+- « Places restantes » : affichées SEULEMENT si vous saisissez un nombre de places dans Admin → Membres → Groupes. Sinon rien n'est affiché.
+- Photos : la bande de photos apparaît seulement s'il y a des photos publiques (avec accord des parents) dans la galerie.
+- La base se met à jour toute seule au redémarrage. Les textes que vous n'avez pas modifiés sont remplacés ; ceux que vous avez modifiés dans l'admin ne sont pas touchés.
 
-## Limites à connaître
-- Les fichiers du dossier `media` ne sont **pas** dans la sauvegarde de la base : copiez-les de temps en temps.
-- Supabase gratuit : 500 Mo, pas de sauvegarde automatique.
-- Envoi de vidéos via Netlify : Netlify coupe les requêtes longues (~26 s). Les photos et petites vidéos passent ; testez une vidéo courte d'abord.
-- Testé ici : 82 tests sur SQLite, schéma PostgreSQL 16 (création + migration). Non testé : votre VPS, Supabase et Netlify réels.
+## Pas encore inclus
+- Avis de parents : aucun avis réel n'existe encore, donc aucun faux avis n'est affiché. Envoyez-nous de vrais avis (avec l'accord des parents) et on ajoute la section.
 
-## Étapes (une par une)
-1. **Sur votre ordinateur** : copier le nouveau code sur votre dépôt local, `git add -A`, `git commit`, `git push`.
-2. **Sur le VPS** : `cd` dans le dossier du site, `git pull`, `source .venv/bin/activate` (ou votre venv), `pip install -r requirements-prod.txt`.
-3. **Sur le VPS**, ajouter dans `.env` (sans jamais montrer ce fichier) :
-   `MEDIA_BASE_URL=https://169-58-195-202.sslip.io`
-4. **nginx** : dans le bloc `server` du site, ajouter `client_max_body_size 320M;` puis `sudo nginx -t && sudo systemctl reload nginx`.
-5. `sudo systemctl restart young-engineers` puis `sudo journalctl -u young-engineers -n 30`.
-6. **Front Netlify** : `python3 scripts/build_netlify.py`, puis commit/push → Netlify se met à jour.
-7. Vérifier : /admin → Membres, Séances, Paiements, Galerie.
+## Étapes
+1. Ordinateur : `cd ~/club_repo` puis copier le nouveau code SANS écraser `netlify_front/netlify.toml` (il contient l'adresse de votre VPS) :
+   `rsync -a --exclude '.git' --exclude 'netlify_front/netlify.toml' ~/Downloads/young_engineers/ ./`
+2. `git status --short`, puis `git add -A`, `git commit -m "Nouveau design"`, `git push`.
+3. VPS : `cd /home/club/young_engineers && sudo -u club git pull && systemctl restart young-engineers`.
+4. Netlify se met à jour tout seul après le push (polices et CSS).
+5. Vérifier : le site en arabe, français, anglais ; l'inscription de test (puis supprimer cette inscription dans l'admin).

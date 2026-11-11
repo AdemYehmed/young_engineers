@@ -95,6 +95,17 @@ def list_groups(db, active_only=False):
         f"AS active_members FROM club_groups g {where} ORDER BY g.age_min, g.id").fetchall()
 
 
+def public_groups(db):
+    """Groupes actifs pour le site public. `seats_left` n'existe que si une capacité a été saisie (sinon None)."""
+    out = []
+    for g in list_groups(db, active_only=True):
+        g = dict(g)
+        cap = g.get("capacity")
+        g["seats_left"] = max(0, cap - g["active_members"]) if cap else None
+        out.append(g)
+    return out
+
+
 def get_group(db, group_id):
     return db.execute("SELECT * FROM club_groups WHERE id = ?", (group_id,)).fetchone()
 
@@ -137,6 +148,14 @@ def validate_group(db, form, group_id=None):
         data["fee_millimes"] = 0
     data["notes"] = clean_text(form.get("notes"), multiline=True)[:1000]
     data["is_active"] = 1 if form.get("is_active") else 0
+    capacity_raw = clean_text(form.get("capacity"))
+    data["capacity"] = None
+    if capacity_raw:
+        capacity = _int_or_none(capacity_raw)
+        if capacity is None or not 1 <= capacity <= 500:
+            errors.append("Places : nombre entre 1 et 500 (laissez vide pour ne pas afficher de places restantes).")
+        else:
+            data["capacity"] = capacity
     if name and not errors:
         other = db.execute("SELECT id FROM club_groups WHERE lower(name) = lower(?)", (name,)).fetchone()
         if other and other["id"] != group_id:
@@ -149,14 +168,15 @@ def save_group(db, data, group_id=None):
         if group_id is None:
             return db.insert(
                 "INSERT INTO club_groups(name, age_min, age_max, default_start, default_end, "
-                "fee_millimes, notes, is_active) VALUES (?,?,?,?,?,?,?,?)",
+                "fee_millimes, notes, is_active, capacity) VALUES (?,?,?,?,?,?,?,?,?)",
                 (data["name"], data["age_min"], data["age_max"], data["default_start"],
-                 data["default_end"], data["fee_millimes"], data["notes"], data["is_active"]))
+                 data["default_end"], data["fee_millimes"], data["notes"], data["is_active"],
+                 data["capacity"]))
         db.execute(
             "UPDATE club_groups SET name=?, age_min=?, age_max=?, default_start=?, default_end=?, "
-            "fee_millimes=?, notes=?, is_active=?, updated_at=datetime('now') WHERE id=?",
+            "fee_millimes=?, notes=?, is_active=?, capacity=?, updated_at=datetime('now') WHERE id=?",
             (data["name"], data["age_min"], data["age_max"], data["default_start"], data["default_end"],
-             data["fee_millimes"], data["notes"], data["is_active"], group_id))
+             data["fee_millimes"], data["notes"], data["is_active"], data["capacity"], group_id))
         return group_id
 
 
@@ -288,7 +308,7 @@ def delete_member(db, member_id):
 
 
 def confirm_registration(db, registration_id, offset_hours=1):
-    """Confirme une préinscription et crée le membre (groupe choisi selon l'âge).
+    """Confirme une inscription et crée le membre (groupe choisi selon l'âge).
 
     Retourne (member_id, created). Idempotent : confirmer deux fois ne crée pas deux membres.
     """

@@ -1,4 +1,4 @@
-"""Site public : accueil, préinscription, pages légales, langue, médias."""
+"""Site public : accueil, inscription, pages légales, langue, médias."""
 import re
 from pathlib import Path
 
@@ -7,8 +7,8 @@ from flask import (Blueprint, Response, abort, current_app, flash, redirect,
 
 from .. import security
 from ..db import DatabaseErrors, get_db
-from ..i18n import LANGS, t
-from ..services import media_files
+from ..i18n import LANGS, current_lang, t
+from ..services import club, media_files
 from ..services import registrations as regs
 
 bp = Blueprint("public", __name__)
@@ -25,7 +25,9 @@ def home():
     faqs = db.execute(
         "SELECT * FROM faqs WHERE is_published = 1 ORDER BY sort_order, id"
     ).fetchall()
-    return render_template("index.html", activities=activities, faqs=faqs)
+    photos = [m for m in media_files.list_items(db, public_only=True, limit=12) if m["kind"] == "photo"][:6]
+    return render_template("index.html", activities=activities, faqs=faqs,
+                           groups=club.public_groups(db), photos=photos)
 
 
 @bp.route("/lang/<code>")
@@ -42,8 +44,8 @@ def _render_form(values=None, errors=None, status=200):
         values=values or {},
         errors=errors or {},
         form_token=security.make_form_token(),
-        interests=regs.INTERESTS,
-        levels=regs.LEVELS,
+        groups=club.public_groups(get_db()),
+        max_age=regs.MAX_AGE,
     ), status
 
 
@@ -57,13 +59,11 @@ def register():
 
     # 1) Piège à robots : champ caché que seul un script remplit.
     if form.get("company_website"):
-        session["reg_done"] = {"reference": "", "duplicate": False}
+        session["reg_done"] = {"reference": "", "duplicate": False, "age": 0}
         return redirect(url_for("public.register_done"))
 
     values = {k: form.get(k, "") for k in
-              ("parent_name", "youth_first_name", "age", "phone", "email",
-               "preferred_language", "experience_level", "message")}
-    values["interests"] = form.getlist("interests")
+              ("parent_name", "youth_first_name", "age", "phone", "email", "message")}
     values["consent"] = form.get("consent")
 
     # 2) Limitation par connexion (clé HMAC, pas d'IP en clair).
@@ -82,6 +82,8 @@ def register():
         return _render_form(values, status=400)
 
     # 4) Validation serveur (la validation navigateur n'est qu'un confort).
+    form = form.copy()
+    form["preferred_language"] = current_lang()  # la langue du site vaut langue de contact
     data, errors = regs.validate(form)
     if errors:
         return _render_form(values, errors, status=422)
@@ -92,15 +94,16 @@ def register():
         reference = regs.create_registration(db, data)
     except regs.DuplicateRegistration:
         security.rate_add("register", client)
-        session["reg_done"] = {"reference": "", "duplicate": True}
+        session["reg_done"] = {"reference": "", "duplicate": True, "age": data["age"]}
         return redirect(url_for("public.register_done"))
     except DatabaseErrors + (RuntimeError,):
-        current_app.logger.exception("Échec d'enregistrement d'une préinscription")
+        current_app.logger.exception("Échec d'enregistrement d'une inscription")
         flash(t("err.db"), "error")
         return _render_form(values, status=500)
 
     security.rate_add("register", client)
-    session["reg_done"] = {"reference": reference, "duplicate": False}
+    session["reg_done"] = {"reference": reference, "duplicate": False, "age": data["age"],
+                           "child": data["youth_first_name"]}
     return redirect(url_for("public.register_done"))
 
 
@@ -109,7 +112,9 @@ def register_done():
     done = session.get("reg_done")
     if not done:
         return redirect(url_for("public.register"))
-    return render_template("confirmation.html", done=done)
+    age = done.get("age") or 0
+    group = next((g for g in club.public_groups(get_db()) if g["age_min"] <= age <= g["age_max"]), None)
+    return render_template("confirmation.html", done=done, group=group)
 
 
 @bp.route("/privacy")

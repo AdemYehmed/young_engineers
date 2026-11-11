@@ -1,6 +1,7 @@
 /* Young Engineers — scripts du site public (aucun script inline : compatible CSP) */
 (function () {
   "use strict";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Menu mobile
   var toggle = document.querySelector(".nav-toggle");
@@ -16,17 +17,21 @@
         toggle.setAttribute("aria-expanded", "false");
       }
     });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && nav.classList.contains("open")) {
+        nav.classList.remove("open");
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.focus();
+      }
+    });
   }
 
-  // Apparition douce des sections (sans JS : tout reste visible)
+  // Apparition douce au défilement (sans JS ou avec animations réduites : tout est visible)
   var items = document.querySelectorAll(".reveal");
-  if ("IntersectionObserver" in window && items.length) {
+  if ("IntersectionObserver" in window && items.length && !reduce) {
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("in");
-          io.unobserve(entry.target);
-        }
+        if (entry.isIntersecting) { entry.target.classList.add("in"); io.unobserve(entry.target); }
       });
     }, { threshold: 0.12 });
     items.forEach(function (el) { io.observe(el); });
@@ -34,47 +39,79 @@
     items.forEach(function (el) { el.classList.add("in"); });
   }
 
-  // Formulaire de préinscription : messages de validation traduits
-  var form = document.getElementById("prereg-form");
+  // Formulaire d'inscription
+  var form = document.getElementById("register-form");
   if (form) {
-    var msg = {
-      required: form.dataset.msgRequired,
-      email: form.dataset.msgEmail,
-      phone: form.dataset.msgPhone
-    };
-    var fields = form.querySelectorAll("input, select, textarea");
-    fields.forEach(function (el) {
+    var msg = { required: form.dataset.msgRequired, email: form.dataset.msgEmail, phone: form.dataset.msgPhone };
+    form.querySelectorAll("input, select, textarea").forEach(function (el) {
       el.addEventListener("invalid", function () {
         var v = el.validity;
-        if (v.valueMissing) { el.setCustomValidity(msg.required); }
+        if (v.valueMissing || v.tooShort) { el.setCustomValidity(msg.required); }
         else if (v.typeMismatch) { el.setCustomValidity(msg.email); }
         else if (v.patternMismatch) { el.setCustomValidity(msg.phone); }
-        else if (v.tooShort || v.tooLong || v.rangeUnderflow || v.rangeOverflow) { el.setCustomValidity(msg.required); }
       });
       var reset = function () { el.setCustomValidity(""); };
       el.addEventListener("input", reset);
       el.addEventListener("change", reset);
     });
-
-    // Les cases « centres d'intérêt » : au moins une
-    var boxes = form.querySelectorAll('input[name="interests"]');
-    var syncBoxes = function () {
-      var any = Array.prototype.some.call(boxes, function (b) { return b.checked; });
-      boxes.forEach(function (b, i) { b.required = !any && i === 0; });
-    };
-    boxes.forEach(function (b) { b.addEventListener("change", syncBoxes); });
-    syncBoxes();
-
-    // Anti double envoi
-    form.addEventListener("submit", function () {
+    // novalidate est posé pour les messages serveur : on valide au clic pour garder la validation du navigateur
+    form.addEventListener("submit", function (e) {
+      if (!form.checkValidity()) { e.preventDefault(); form.reportValidity(); return; }
       var btn = form.querySelector('button[type="submit"]');
-      if (btn && form.checkValidity()) {
-        btn.disabled = true;
-        btn.textContent = form.dataset.msgSending || btn.textContent;
-      }
+      if (btn) { btn.disabled = true; btn.textContent = form.dataset.msgSending || btn.textContent; }
     });
+
+    // Groupe de l'enfant selon l'âge choisi
+    var age = document.getElementById("f-age");
+    var hint = document.getElementById("group-hint");
+    if (age && hint) {
+      var sync = function () {
+        var n = parseInt(age.value, 10), shown = false;
+        hint.querySelectorAll(".gh").forEach(function (g) {
+          var hit = n >= parseInt(g.dataset.min, 10) && n <= parseInt(g.dataset.max, 10);
+          g.hidden = !hit; shown = shown || hit;
+        });
+        hint.classList.toggle("show", shown);
+      };
+      age.addEventListener("change", sync);
+      sync();
+    }
 
     var summary = document.getElementById("error-summary");
     if (summary) { summary.focus(); }
+  }
+
+  // Célébration après l'inscription : confettis (désactivés si animations réduites)
+  var party = document.querySelector("[data-celebrate]");
+  if (party && !reduce) {
+    var canvas = document.createElement("canvas");
+    canvas.className = "confetti";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.appendChild(canvas);
+    var ctx = canvas.getContext("2d");
+    var w = canvas.width = window.innerWidth, h = canvas.height = window.innerHeight;
+    var colors = ["#ff8a1f", "#2fd3e0", "#ffffff", "#1b5fe0", "#ffd166"];
+    var pieces = [];
+    for (var i = 0; i < 150; i++) {
+      pieces.push({
+        x: Math.random() * w, y: -20 - Math.random() * h * 0.6, r: 4 + Math.random() * 6,
+        c: colors[i % colors.length], vy: 2 + Math.random() * 4, vx: -2 + Math.random() * 4,
+        rot: Math.random() * 6.28, vr: -0.2 + Math.random() * 0.4
+      });
+    }
+    var start = null;
+    var frame = function (ts) {
+      if (start === null) { start = ts; }
+      var t = ts - start;
+      ctx.clearRect(0, 0, w, h);
+      pieces.forEach(function (p) {
+        p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.vy += 0.03;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.fillStyle = p.c; ctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
+        ctx.restore();
+      });
+      if (t < 4200) { requestAnimationFrame(frame); } else { canvas.remove(); }
+    };
+    requestAnimationFrame(frame);
   }
 })();

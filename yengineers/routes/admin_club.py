@@ -171,13 +171,13 @@ def member_delete(member_id):
 
 @bp.route("/registrations/<int:reg_id>/confirm", methods=["POST"])
 def registration_confirm(reg_id):
-    """Confirme la préinscription et crée le membre dans le groupe correspondant à son âge."""
+    """Confirme l'inscription et crée le membre dans le groupe correspondant à son âge."""
     _get_registration(reg_id)
     member_id, created = club.confirm_registration(get_db(), reg_id,
                                                    current_app.config["LOCAL_UTC_OFFSET_HOURS"])
     if member_id is None:
         abort(404)
-    flash("Préinscription confirmée : le membre a été créé." if created
+    flash("Inscription confirmée : le membre a été créé." if created
           else "Déjà confirmée : voici la fiche du membre.", "success")
     return redirect(url_for("admin.member_detail", member_id=member_id))
 

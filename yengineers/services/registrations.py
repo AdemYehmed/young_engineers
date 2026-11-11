@@ -1,4 +1,4 @@
-"""Validation et enregistrement des préinscriptions."""
+"""Validation et enregistrement des inscriptions."""
 import hashlib
 import re
 import secrets
@@ -14,6 +14,8 @@ STATUSES = ("new", "contacted", "waiting", "confirmed", "archived")
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-']+@[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?)+$")
 PHONE_RE = re.compile(r"^\+?[0-9][0-9 .\-()]{6,24}$")
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+MAX_AGE = 17  # le club accueille de 7 à 17 ans
+DEFAULT_PARENT_NAME = "Parent"  # quand le nom du parent n'est pas saisi
 REF_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # sans caractères ambigus (0/O, 1/I/L)
 
 
@@ -24,7 +26,7 @@ def clean_text(value, multiline=False):
     return value.strip()
 
 
-def validate(form, *, require_consent=True):
+def validate(form, *, require_consent=True, max_age=MAX_AGE):
     """Retourne (données nettoyées, erreurs). Erreurs = {champ: (clé_message, paramètres)}."""
     errors = {}
     data = {}
@@ -39,13 +41,17 @@ def validate(form, *, require_consent=True):
             errors[name] = ("err.too_long", {"n": maximum})
         data[name] = value
 
-    text_field("parent_name", 2, 100)
+    # Formulaire simple : prénom de l'enfant, âge, téléphone du parent. Le reste est facultatif.
+    parent = clean_text(form.get("parent_name"))
+    if len(parent) > 100:
+        errors["parent_name"] = ("err.too_long", {"n": 100})
+    data["parent_name"] = parent if len(parent) >= 2 else DEFAULT_PARENT_NAME
     text_field("youth_first_name", 2, 60)
 
     raw_age = clean_text(form.get("age"))
     try:
         age = int(raw_age)
-        if not 7 <= age <= 18:
+        if not 7 <= age <= max_age:
             raise ValueError
         data["age"] = age
     except ValueError:
@@ -61,24 +67,19 @@ def validate(form, *, require_consent=True):
     data["phone"] = phone
 
     email = clean_text(form.get("email")).lower()
-    if not email:
-        errors["email"] = ("err.required", {})
-    elif len(email) > 254 or not EMAIL_RE.match(email):
+    if email and (len(email) > 254 or not EMAIL_RE.match(email)):
         errors["email"] = ("err.email", {})
-    data["email"] = email
+    data["email"] = email  # facultatif
 
-    language = clean_text(form.get("preferred_language"))
+    language = clean_text(form.get("preferred_language")) or "ar"
     if language not in LANG_CHOICES:
         errors["preferred_language"] = ("err.language", {})
     data["preferred_language"] = language
 
-    # Liste blanche : toute valeur inconnue est ignorée
-    interests = [i for i in INTERESTS if i in set(form.getlist("interests"))]
-    if not interests:
-        errors["interests"] = ("err.interests", {})
-    data["interests"] = interests
+    # Liste blanche : toute valeur inconnue est ignorée ; facultatif
+    data["interests"] = [i for i in INTERESTS if i in set(form.getlist("interests"))]
 
-    level = clean_text(form.get("experience_level"))
+    level = clean_text(form.get("experience_level")) or "beginner"
     if level not in LEVELS:
         errors["experience_level"] = ("err.level", {})
     data["experience_level"] = level
@@ -96,6 +97,11 @@ def validate(form, *, require_consent=True):
     return data, errors
 
 
+def dedupe_key(data):
+    """Email s'il est donné (comme avant), sinon les chiffres du téléphone."""
+    return data["email"] or re.sub(r"\D", "", data["phone"])
+
+
 def dedupe_hash(email, first_name):
     raw = f"{email.strip().lower()}|{first_name.strip().casefold()}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -110,8 +116,8 @@ class DuplicateRegistration(Exception):
 
 
 def create_registration(db, data):
-    """Insère une préinscription dans une transaction. Retourne la référence."""
-    digest = dedupe_hash(data["email"], data["youth_first_name"])
+    """Insère une inscription dans une transaction. Retourne la référence."""
+    digest = dedupe_hash(dedupe_key(data), data["youth_first_name"])
     for _attempt in range(5):
         reference = new_reference()
         try:
@@ -147,7 +153,7 @@ def create_registration(db, data):
 
 def update_registration(db, reg_id, data, status, admin_note):
     """Mise à jour par l'administrateur (transaction)."""
-    digest = dedupe_hash(data["email"], data["youth_first_name"])
+    digest = dedupe_hash(dedupe_key(data), data["youth_first_name"])
     with db:
         db.execute(
             """UPDATE registrations SET parent_name=?, youth_first_name=?, age=?, phone=?,
