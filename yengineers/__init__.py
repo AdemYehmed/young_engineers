@@ -12,7 +12,7 @@ from config import build_config
 
 from . import db as database
 from . import i18n, security
-from .services import media_files
+from .services import mailer, media_files
 from .services.settings import setting
 
 
@@ -141,4 +141,5 @@ def create_app(test_config=None):
         app.logger.exception("Erreur non gérée : %s", exc)
         return render_error(500, "error.500.text")
 
+    mailer.start_worker(app)
     return app

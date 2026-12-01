@@ -1,0 +1,61 @@
+{% extends 'admin/base.html' %}
+{% block title %}E-mails{% endblock %}
+{% block content %}
+<div class="panel-head"><h1>E-mails</h1></div>
+
+{% if not smtp_ok %}
+<div class="flash flash-error" role="alert"><strong>Le serveur d'e-mails n'est pas encore configuré.</strong>
+  Aucun message ne peut partir (ni notification, ni message programmé) tant que les réglages SMTP ne sont pas dans le fichier <code>.env</code> du serveur
+  (voir MISE_A_JOUR.md, étape « E-mails »).</div>
+{% endif %}
+
+<section class="panel">
+  <h2>Notification d'inscription</h2>
+  {% if notify_to %}<p>À chaque nouvelle inscription, un e-mail est envoyé à <strong><bdi dir="ltr">{{ notify_to }}</bdi></strong>.</p>
+  {% else %}<p>Aucune adresse n'est définie. Saisissez-la dans <a href="{{ url_for('admin.settings_page') }}">Contenu du site</a> → « Notifications ».</p>{% endif %}
+</section>
+
+<section class="panel">
+  <h2>Programmer un e-mail pour les parents</h2>
+  <p class="muted small">Chaque parent reçoit son propre message. Écrivez <code>{parent}</code> pour le nom du parent et <code>{child}</code> pour le prénom de l'enfant :
+    ils sont remplacés automatiquement. Seuls les membres <strong>actifs</strong> ayant une adresse e-mail sont concernés ; l'heure est celle de la Tunisie.</p>
+  <form class="form-grid" method="post" action="{{ url_for('admin.email_schedule') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="wide"><label for="audience">Destinataires</label>
+      <select id="audience" name="audience">
+        <option value="all" {{ 'selected' if v.get('audience', 'all') == 'all' }}>Tous les parents (membres actifs)</option>
+        {% if groups %}<optgroup label="Un groupe">{% for g in groups %}<option value="group:{{ g['id'] }}" {{ 'selected' if v.get('audience') == 'group:' ~ g['id'] }}>{{ g['name'] }}</option>{% endfor %}</optgroup>{% endif %}
+        {% if members %}<optgroup label="Un seul parent">{% for m in members %}<option value="member:{{ m['id'] }}" {{ 'selected' if v.get('audience') == 'member:' ~ m['id'] }}>{{ m['first_name'] }} {{ m['last_name'] }} — {{ m['parent_name'] or 'parent' }}</option>{% endfor %}</optgroup>{% endif %}
+      </select></div>
+    <div><label for="send_date">Date d'envoi</label><input id="send_date" name="send_date" type="date" required min="{{ today }}" value="{{ v.get('send_date', '') }}"></div>
+    <div><label for="send_time">Heure d'envoi</label><input id="send_time" name="send_time" type="time" required value="{{ v.get('send_time', '09:00') }}"></div>
+    <div class="wide"><label for="subject">Objet</label><input id="subject" name="subject" required minlength="3" maxlength="150" value="{{ v.get('subject', '') }}"></div>
+    <div class="wide"><label for="body">Message</label><textarea id="body" name="body" rows="8" required minlength="10" maxlength="5000">{{ v.get('body', '') }}</textarea></div>
+    <div class="wide actions">
+      <button class="btn btn-primary" type="submit">Programmer l'envoi</button>
+      <button class="btn" type="submit" formaction="{{ url_for('admin.email_test') }}" formnovalidate>M'envoyer un test</button>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Messages programmés</h2>
+  {% if scheduled %}<div class="table-wrap"><table><thead><tr><th>Envoi prévu</th><th>Destinataires</th><th>Objet</th><th>État</th><th></th></tr></thead><tbody>
+  {% for s in scheduled %}<tr><td>{{ s['send_at']|localdt }}</td><td>{{ s['audience_label'] }}{% if s['status'] == 'sent' %}<br><small>{{ s['recipients'] }} parent(s){% if s['skipped'] %}, {{ s['skipped'] }} sans e-mail{% endif %}</small>{% endif %}</td>
+    <td>{{ s['subject'] }}</td>
+    <td><span class="tag tag-mail-{{ s['status'] }}">{{ {'scheduled': 'Programmé', 'sending': 'En cours', 'sent': 'Envoyé', 'cancelled': 'Annulé', 'failed': 'Échec'}[s['status']] }}</span>
+      {% if s['error'] %}<br><small>{{ s['error'] }}</small>{% endif %}</td>
+    <td>{% if s['status'] == 'scheduled' %}<form method="post" action="{{ url_for('admin.email_cancel', email_id=s['id']) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-danger" type="submit">Annuler</button></form>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted">Aucun message programmé.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <h2>Derniers envois</h2>
+  {% if outbox %}<div class="table-wrap"><table><thead><tr><th>Date</th><th>À</th><th>Objet</th><th>État</th><th></th></tr></thead><tbody>
+  {% for o in outbox %}<tr><td>{{ o['created_at']|localdt }}</td><td><bdi dir="ltr">{{ o['to_email'] }}</bdi></td><td>{{ o['subject'] }}</td>
+    <td><span class="tag tag-mail-{{ o['status'] }}">{{ {'queued': 'En attente', 'sending': 'Envoi…', 'sent': 'Envoyé', 'failed': 'Échec'}[o['status']] }}</span>
+      {% if o['error'] %}<br><small>{{ o['error'] }}</small>{% endif %}</td>
+    <td>{% if o['status'] == 'failed' %}<form method="post" action="{{ url_for('admin.email_retry', mail_id=o['id']) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm" type="submit">Réessayer</button></form>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted">Aucun e-mail envoyé pour l'instant.</p>{% endif %}
+</section>
+{% endblock %}

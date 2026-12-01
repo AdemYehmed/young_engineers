@@ -14,6 +14,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .. import security
 from ..db import IntegrityErrors, backup_db, get_db, list_backups
+from ..services import child_photos
 from ..services import registrations as regs
 from ..services import settings as site_settings
 from ..services.uploads import UploadError, delete_image, save_image
@@ -209,8 +210,14 @@ def registration_detail(reg_id):
     row = _get_registration(reg_id)
     errors, values = {}, None
     if request.method == "POST":
-        data, errors = regs.validate(request.form, require_consent=False, max_age=18)
+        data, errors = regs.validate(request.form, require_consent=False, max_age=18, strict=False)
         status = request.form.get("status", row["status"])
+        photo_upload = None
+        try:
+            photo_upload = child_photos.read_upload(request.files.get("photo"),
+                                                    current_app.config["MAX_PHOTO_MB"] * 1024 * 1024)
+        except child_photos.PhotoError as exc:
+            errors["photo"] = (child_photos.admin_message(exc), {})
         note = regs.clean_text(request.form.get("admin_note"), multiline=True)[:2000]
         if status not in regs.STATUSES:
             errors["status"] = ("Statut invalide", {})
@@ -220,6 +227,7 @@ def registration_detail(reg_id):
             except IntegrityErrors:
                 errors["email"] = ("Une autre inscription existe déjà avec cet email et ce prénom.", {})
             else:
+                _apply_registration_photo(reg_id, row, photo_upload, bool(request.form.get("remove_photo")))
                 if status == "confirmed":
                     _ensure_member(reg_id)
                     flash("Inscription confirmée : le membre est dans la liste des membres.", "success")
@@ -233,10 +241,28 @@ def registration_detail(reg_id):
                            values=values, errmsg=_admin_error_text, member=member)
 
 
+def _apply_registration_photo(reg_id, row, upload, remove):
+    """Ajoute, remplace ou retire la photo de l'inscription (le fichier ancien est effacé du disque)."""
+    media_dir = current_app.config["MEDIA_DIR"]
+    if upload:
+        try:
+            new_name = child_photos.save(media_dir, *upload)
+        except child_photos.PhotoError as exc:
+            flash(child_photos.admin_message(exc), "error")
+            return
+    elif remove and row["photo"]:
+        new_name = ""
+    else:
+        return
+    regs.set_photo(get_db(), row["reference"], new_name)
+    child_photos.delete(media_dir, row["photo"])
+
+
 def _ensure_member(reg_id):
     """Statut « Confirmé » : le jeune devient membre (une seule fois, même si on confirme plusieurs fois)."""
     from ..services import club
-    return club.confirm_registration(get_db(), reg_id, current_app.config["LOCAL_UTC_OFFSET_HOURS"])
+    return club.confirm_registration(get_db(), reg_id, current_app.config["LOCAL_UTC_OFFSET_HOURS"],
+                                     media_dir=current_app.config["MEDIA_DIR"])
 
 
 def _admin_error_text(err):
@@ -277,6 +303,7 @@ def registration_delete(reg_id):
         db = get_db()
         with db:
             db.execute("DELETE FROM registrations WHERE id = ?", (reg_id,))
+        child_photos.delete(cfg["MEDIA_DIR"], row["photo"])
         flash(f"Inscription {row['reference']} supprimée" + (" (une sauvegarde a été créée avant)." if cfg["DB_KIND"] == "sqlite" else "."), "success")
         return redirect(url_for("admin.registrations_list"))
     return render_template("admin/confirm_delete.html", what=f"l'inscription {row['reference']} "
@@ -567,4 +594,4 @@ def deployment():
 
 
 # Routes du club (groupes, membres, séances, paiements, galerie) : même blueprint, importées en dernier.
-from . import admin_club  # noqa: E402,F401
+from . import admin_club, admin_mail  # noqa: E402,F401

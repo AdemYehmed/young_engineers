@@ -20,6 +20,7 @@
     <a href="{{ url_for('admin.sessions_list') }}" {% if request.endpoint and request.endpoint.startswith('admin.session') %}aria-current="page"{% endif %}>Séances</a>
     <a href="{{ url_for('admin.calendar') }}" {% if request.endpoint == 'admin.calendar' %}aria-current="page"{% endif %}>Calendrier</a>
     <a href="{{ url_for('admin.payments_page') }}" {% if request.endpoint and request.endpoint.startswith('admin.payment') %}aria-current="page"{% endif %}>Paiements</a>
+    <a href="{{ url_for('admin.emails_page') }}" {% if request.endpoint and request.endpoint.startswith('admin.email') %}aria-current="page"{% endif %}>E-mails</a>
     <a href="{{ url_for('admin.gallery_list') }}" {% if request.endpoint and request.endpoint.startswith('admin.gallery') %}aria-current="page"{% endif %}>Galerie</a>
     <a href="{{ url_for('admin.activities_list') }}" {% if request.endpoint and request.endpoint.startswith('admin.activit') %}aria-current="page"{% endif %}>Activités</a>
     <a href="{{ url_for('admin.faqs_list') }}" {% if request.endpoint and request.endpoint.startswith('admin.faq') %}aria-current="page"{% endif %}>FAQ</a>

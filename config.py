@@ -68,6 +68,13 @@ def build_config(env=None):
             "Sur Render/Vercel, le disque n'est pas conservé : définissez DATABASE_URL (PostgreSQL)."
         )
 
+    smtp_security = (env.get("SMTP_SECURITY") or "starttls").strip().lower()
+    if smtp_security not in {"starttls", "ssl", "none"}:
+        raise RuntimeError("SMTP_SECURITY doit valoir starttls, ssl ou none.")
+    site_url = (env.get("SITE_URL") or "").strip().rstrip("/")
+    if site_url and not re.fullmatch(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?", site_url):
+        raise RuntimeError("SITE_URL doit ressembler à https://exemple.com (sans chemin).")
+
     secret = (env.get("SECRET_KEY") or "").strip()
     if production:
         if secret in PLACEHOLDER_SECRETS or len(secret) < 32:
@@ -129,6 +136,18 @@ def build_config(env=None):
         "TRUST_PROXY": _int(env.get("TRUST_PROXY"), 0),
         # Tunisie : UTC+1 toute l'année (pas d'heure d'été)
         "LOCAL_UTC_OFFSET_HOURS": _int(env.get("LOCAL_UTC_OFFSET_HOURS"), 1),
+        # E-mails (notification d'inscription + messages programmés aux parents). Mot de passe : .env seulement.
+        "SMTP_HOST": (env.get("SMTP_HOST") or "").strip(),
+        "SMTP_PORT": _int(env.get("SMTP_PORT"), 587),
+        "SMTP_USER": (env.get("SMTP_USER") or "").strip(),
+        "SMTP_PASSWORD": env.get("SMTP_PASSWORD") or "",
+        "SMTP_SECURITY": smtp_security,
+        "SMTP_FROM": (env.get("SMTP_FROM") or env.get("SMTP_USER") or "").strip(),
+        "NOTIFY_EMAIL": (env.get("NOTIFY_EMAIL") or "").strip(),
+        "SITE_URL": site_url,
+        "EMAIL_WORKER": _bool(env.get("EMAIL_WORKER"), True),
+        # Photo d'inscription : limite côté public (le navigateur réduit déjà la photo avant l'envoi)
+        "MAX_CHILD_PHOTO_MB": max(1, min(_int(env.get("MAX_CHILD_PHOTO_MB"), 3), max_upload_mb)),
         "PAGE_SIZE": 25,
         "TESTING": False,
     }

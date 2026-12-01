@@ -12,6 +12,8 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from .db import get_db
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+# Pages d'administration qui acceptent un gros envoi (photos et vidéos), réservées à l'admin connecté
+BIG_UPLOAD_ENDPOINTS = {"admin.gallery_upload", "admin.registration_detail", "admin.member_new", "admin.member_edit"}
 
 
 # ----------------------------------------------------------------- CSRF
@@ -61,7 +63,7 @@ def enforce_body_size():
     if length is None:
         return
     cfg = current_app.config
-    big_ok = request.endpoint == "admin.gallery_upload" and bool(session.get("admin_id"))
+    big_ok = request.endpoint in BIG_UPLOAD_ENDPOINTS and bool(session.get("admin_id"))
     if length > (cfg["MAX_REQUEST_BYTES_MEDIA"] if big_ok else cfg["MAX_REQUEST_BYTES"]):
         abort(413)
 

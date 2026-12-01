@@ -30,6 +30,9 @@ SETTING_GROUPS = [
         ("location", "Adresse affichée", "text", True),
         ("map_url", "Lien « Voir sur la carte » (https://, lien Google Maps)", "url", False),
     ]),
+    ("Notifications", [
+        ("notify_email", "E-mail qui reçoit un message à chaque nouvelle inscription (vide = aucun)", "email", False),
+    ]),
     ("Réseaux sociaux (liens https:// — laisser vide pour masquer)", [
         ("social_facebook", "Facebook", "url", False),
         ("social_instagram", "Instagram", "url", False),

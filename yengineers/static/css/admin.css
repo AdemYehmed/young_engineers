@@ -99,3 +99,16 @@ legend { font-weight: 700; padding-inline: .4rem; }
 .gal-card .body { padding: .6rem; font-size: .85rem; }
 .att-table select, .att-table input[type=text] { width: 100%; }
 @media (max-width: 700px) { .cal td { height: 4.5rem; font-size: .75rem; } }
+
+/* v4 : paiements par séances, photos, e-mails */
+.tag-not_started { background: #eceff3; color: #475266; } .tag-free { background: #e8eefb; color: #1f3f8a; }
+.tag-mail-sent { background: #dff5e6; color: #0b5a2a; } .tag-mail-scheduled, .tag-mail-queued, .tag-mail-sending { background: #fff8d6; color: #6b5300; }
+.tag-mail-failed { background: #fde8e8; color: #8a1c1c; } .tag-mail-cancelled { background: #eceff3; color: #475266; }
+.avatar { border-radius: 50%; object-fit: cover; vertical-align: middle; }
+.photo { display: block; border-radius: 14px; object-fit: cover; margin: .3rem 0 .6rem; border: 1px solid var(--line); }
+.fee-box { display: grid; gap: .8rem; }
+.fee-form { display: grid; grid-template-columns: 1fr 2fr auto; gap: .8rem; align-items: end; }
+@media (max-width: 700px) { .fee-form { grid-template-columns: 1fr; } }
+input[type=time], input[type=month], input[type=file] { font: inherit; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; max-width: 100%; }
+.small { font-size: .88rem; }
+input:not([type]), input[type=time], input[type=month] { width: 100%; font: inherit; padding: .5rem .7rem; border: 1px solid #b9c6da; border-radius: 8px; background: #fff; }

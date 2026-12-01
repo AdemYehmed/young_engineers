@@ -17,6 +17,10 @@ DEFAULT_SETTINGS = {
     # Lien « Voir sur la carte » (modifiable : collez le lien Google Maps exact du club)
     "map_url": "https://www.google.com/maps/search/?api=1&query=Rond-point+Sidi+Bou+Lbaba+Gab%C3%A8s+Tunisie",
     "logo_file": "",
+    # Notifications : adresse qui reçoit un e-mail à chaque inscription (vide = pas de notification)
+    "notify_email": "",
+    # Tarif mensuel par défaut en millimes (50 DT = 50000) ; modifiable dans Membres
+    "monthly_fee_millimes": "50000",
     # Réseaux sociaux (vides = non affichés)
     "social_facebook": "",
     "social_instagram": "",

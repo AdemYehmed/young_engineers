@@ -28,7 +28,7 @@
   "footer.rights": "All rights reserved.",
   "footer.links": "Useful links",
   "form.title": "Register my child",
-  "form.intro": "Three details are enough. We will call you afterwards to confirm.",
+  "form.intro": "Fill in your child's details and yours. We will call you to confirm.",
   "form.parent_name": "Parent's name",
   "form.youth_first_name": "Young person's first name",
   "form.age": "Age",
@@ -180,5 +180,12 @@
   "gallery.home": "The club in photos",
   "group.years": "years",
   "wa.text": "Hello, I would like to register my child at the Young Engineers club.",
-  "contact.hours": "Sessions on Sundays"
+  "contact.hours": "Sessions on Sundays",
+  "form.photo": "Child's photo",
+  "form.photo_hint": "Optional. Seen only by the club team, never published.",
+  "form.email_hint": "We send the club information there.",
+  "err.photo_type": "Photo format not accepted (JPG, PNG or WEBP).",
+  "err.photo_size": "Photo too large (maximum {n} MB).",
+  "err.photo_content": "This file is not a valid photo.",
+  "err.photo_disk": "The photo could not be saved. Please try again without a photo."
 }

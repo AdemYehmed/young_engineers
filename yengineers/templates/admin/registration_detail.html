@@ -27,10 +27,10 @@
   {% endif %}
 </div>
 
-<form class="panel form-grid" method="post">
+<form class="panel form-grid" method="post" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div><label for="parent_name">Parent ou tuteur</label>
-    <input id="parent_name" name="parent_name" required maxlength="100" value="{{ v.get('parent_name', r['parent_name']) }}"></div>
+    <input id="parent_name" name="parent_name" maxlength="100" value="{{ v.get('parent_name', r['parent_name']) }}"></div>
   <div><label for="youth_first_name">Prénom du jeune</label>
     <input id="youth_first_name" name="youth_first_name" required maxlength="60" value="{{ v.get('youth_first_name', r['youth_first_name']) }}"></div>
   <div><label for="age">Âge</label>
@@ -39,7 +39,7 @@
   <div><label for="phone">Téléphone</label>
     <input id="phone" name="phone" required dir="ltr" maxlength="30" value="{{ v.get('phone', r['phone']) }}"></div>
   <div><label for="email">Email</label>
-    <input id="email" name="email" type="email" required dir="ltr" maxlength="254" value="{{ v.get('email', r['email']) }}"></div>
+    <input id="email" name="email" type="email" dir="ltr" maxlength="254" value="{{ v.get('email', r['email']) }}"></div>
   <div><label for="preferred_language">Langue préférée</label>
     <select id="preferred_language" name="preferred_language">{% for k in LANG_CHOICES %}
       <option value="{{ k }}" {{ 'selected' if v.get('preferred_language', r['preferred_language']) == k }}>{{ LANG_LABELS[k] }}</option>{% endfor %}</select></div>
@@ -52,6 +52,10 @@
   <fieldset class="wide"><legend>Centres d'intérêt</legend>
     {% for k in INTERESTS %}<label class="inline"><input type="checkbox" name="interests" value="{{ k }}" {{ 'checked' if k in cur_interests }}> {{ INTEREST_LABELS[k] }}</label>{% endfor %}
   </fieldset>
+  <div class="wide"><label for="photo">Photo de l'enfant ({{ 'changer' if r['photo'] else 'ajouter' }}, JPG/PNG/WEBP)</label>
+    {% if r['photo'] %}<img class="photo" src="{{ url_for('admin.child_photo', name=r['photo']) }}" alt="" width="96" height="96">
+    <label class="inline"><input type="checkbox" name="remove_photo" value="1"> Supprimer la photo</label><br>{% endif %}
+    <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp"></div>
   <div class="wide"><label for="message">Message du parent</label>
     <textarea id="message" name="message" rows="3" maxlength="1000">{{ v.get('message', r['message']) }}</textarea></div>
   <div class="wide"><label for="admin_note">Note administrative (privée)</label>

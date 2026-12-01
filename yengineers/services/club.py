@@ -8,6 +8,7 @@ import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
+from . import child_photos
 from .registrations import EMAIL_RE, PHONE_RE, clean_text
 
 MEMBER_STATUSES = ("active", "paused", "left")
@@ -23,6 +24,8 @@ METHOD_LABELS = {"cash": "Espèces", "transfer": "Virement", "other": "Autre"}
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 MAX_OCCURRENCES = 60
+SESSIONS_PER_MONTH = 4  # 4 séances présentes = 1 mois de paiement
+DEFAULT_FEE_MILLIMES = 50_000  # 50 DT
 MAX_AMOUNT_MILLIMES = 100_000_000  # 100 000 DT : borne de bon sens contre les fautes de frappe
 
 
@@ -281,10 +284,17 @@ def create_member(db, data, registration_id=None):
     with db:
         return db.insert(
             "INSERT INTO members(registration_id, first_name, last_name, age, parent_name, phone, email, "
-            "group_id, status, joined_on, fee_override_millimes, notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "group_id, status, joined_on, fee_override_millimes, notes, photo) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (registration_id, data["first_name"], data["last_name"], data["age"], data["parent_name"],
              data["phone"], data["email"], data["group_id"], data["status"], data["joined_on"],
-             data["fee_override_millimes"], data["notes"]))
+             data["fee_override_millimes"], data["notes"], data.get("photo", "")))
+
+
+def set_member_photo(db, member_id, filename):
+    with db:
+        db.execute("UPDATE members SET photo = ?, updated_at = datetime('now') WHERE id = ?",
+                   (filename, member_id))
 
 
 def update_member(db, member_id, data):
@@ -298,16 +308,19 @@ def update_member(db, member_id, data):
              data["fee_override_millimes"], data["notes"], member_id))
 
 
-def delete_member(db, member_id):
+def delete_member(db, member_id, media_dir=None):
     """None si supprimé ; sinon message d'erreur (les paiements ne sont jamais effacés par accident)."""
     if db.execute("SELECT COUNT(*) AS n FROM payments WHERE member_id = ?", (member_id,)).fetchone()["n"]:
         return "Ce membre a des paiements enregistrés : passez-le au statut « Parti » plutôt que de le supprimer."
+    row = db.execute("SELECT photo FROM members WHERE id = ?", (member_id,)).fetchone()
     with db:
         db.execute("DELETE FROM members WHERE id = ?", (member_id,))
+    if row and media_dir:
+        child_photos.delete(media_dir, row["photo"])
     return None
 
 
-def confirm_registration(db, registration_id, offset_hours=1):
+def confirm_registration(db, registration_id, offset_hours=1, media_dir=None):
     """Confirme une inscription et crée le membre (groupe choisi selon l'âge).
 
     Retourne (member_id, created). Idempotent : confirmer deux fois ne crée pas deux membres.
@@ -327,6 +340,8 @@ def confirm_registration(db, registration_id, offset_hours=1):
         "group_id": group_for_age(db, reg["age"]), "status": "active",
         "joined_on": local_today(offset_hours).isoformat(), "fee_override_millimes": None,
         "notes": "",
+        # la fiche membre garde sa propre copie de la photo d'inscription
+        "photo": child_photos.copy(media_dir, reg["photo"]) if media_dir else "",
     }
     return create_member(db, data, registration_id=registration_id), True
 
@@ -534,9 +549,20 @@ def validate_payment(db, form, offset_hours=1):
         errors.append("Choisissez un membre.")
         member_id = None
     data["member_id"] = member_id
-    amount = parse_amount(form.get("amount"))
-    if amount is None:
-        errors.append("Montant invalide (en dinars, ex. 40 ou 40,500).")
+    months = _int_or_none(form.get("months")) if clean_text(form.get("months")) else 1
+    if months is None or not 1 <= months <= 12:
+        errors.append("Nombre de mois : entre 1 et 12.")
+        months = 1
+    data["months"] = months
+    if clean_text(form.get("amount")):
+        amount = parse_amount(form.get("amount"))
+        if amount is None:
+            errors.append("Montant invalide (en dinars, ex. 50 ou 50,500).")
+    else:  # montant vide : tarif du membre × nombre de mois
+        fee = member_fee(db, member_id) if member_id else 0
+        amount = fee * months if fee > 0 else None
+        if amount is None and member_id:
+            errors.append("Saisissez le montant (ce membre n'a pas de tarif).")
     data["amount_millimes"] = amount
     paid_on = parse_date(form.get("paid_on")) or (
         local_today(offset_hours).isoformat() if not clean_text(form.get("paid_on")) else None)
@@ -562,18 +588,18 @@ def validate_payment(db, form, offset_hours=1):
 def add_payment(db, data):
     with db:
         return db.insert(
-            "INSERT INTO payments(member_id, amount_millimes, paid_on, period, method, note) "
-            "VALUES (?,?,?,?,?,?)",
+            "INSERT INTO payments(member_id, amount_millimes, paid_on, period, months, method, note) "
+            "VALUES (?,?,?,?,?,?,?)",
             (data["member_id"], data["amount_millimes"], data["paid_on"], data["period"],
-             data["method"], data["note"]))
+             data["months"], data["method"], data["note"]))
 
 
 def update_payment(db, payment_id, data):
     with db:
-        db.execute("UPDATE payments SET member_id=?, amount_millimes=?, paid_on=?, period=?, method=?, "
-                   "note=? WHERE id=?",
+        db.execute("UPDATE payments SET member_id=?, amount_millimes=?, paid_on=?, period=?, months=?, "
+                   "method=?, note=? WHERE id=?",
                    (data["member_id"], data["amount_millimes"], data["paid_on"], data["period"],
-                    data["method"], data["note"], payment_id))
+                    data["months"], data["method"], data["note"], payment_id))
 
 
 def delete_payment(db, payment_id):
@@ -607,43 +633,120 @@ def list_payments(db, period=None, member_id=None, limit=300):
         f"{clause} ORDER BY p.paid_on DESC, p.id DESC LIMIT ?", params + [limit]).fetchall()
 
 
-def payment_state(fee, paid):
-    """Sans tarif défini (0) : « payé » dès qu'un paiement existe pour la période."""
-    if fee > 0:
-        if paid >= fee:
-            return "paid"
-        return "partial" if paid > 0 else "unpaid"
-    return "paid" if paid > 0 else "unpaid"
+# ----------------------------------------------------------------- tarif et mois payés
+def default_fee(db):
+    """Tarif mensuel par défaut (millimes), réglage « monthly_fee_millimes » (50 DT au départ)."""
+    row = db.execute("SELECT value FROM site_settings WHERE key = 'monthly_fee_millimes'").fetchone()
+    try:
+        value = int(row["value"]) if row else DEFAULT_FEE_MILLIMES
+    except (TypeError, ValueError):
+        value = DEFAULT_FEE_MILLIMES
+    return value if value >= 0 else DEFAULT_FEE_MILLIMES
 
 
-def month_overview(db, period, group_id=None):
-    """Situation du mois : pour chaque membre actif, tarif attendu, montant payé, état."""
-    params = [period]
-    extra = ""
-    if group_id is not None:
-        extra = " AND m.group_id = ?"
-        params.append(group_id)
+def member_fee(db, member_id):
+    """Tarif d'un membre : tarif particulier, sinon tarif du groupe (s'il en a un), sinon tarif par défaut."""
+    row = db.execute(
+        "SELECT m.fee_override_millimes AS o, g.fee_millimes AS g FROM members m "
+        "LEFT JOIN club_groups g ON g.id = m.group_id WHERE m.id = ?", (member_id,)).fetchone()
+    if row is None:
+        return 0
+    if row["o"] is not None:
+        return int(row["o"])
+    if row["g"]:
+        return int(row["g"])
+    return default_fee(db)
+
+
+def set_default_fee(db, millimes, apply_to_all=False):
+    """Change le tarif de tous. apply_to_all : efface aussi les tarifs particuliers et ceux des groupes."""
+    with db:
+        db.execute("INSERT INTO site_settings(key, value, updated_at) VALUES ('monthly_fee_millimes', ?, "
+                   "datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
+                   "updated_at = excluded.updated_at", (str(int(millimes)),))
+        if apply_to_all:
+            db.execute("UPDATE members SET fee_override_millimes = NULL, updated_at = datetime('now') "
+                       "WHERE fee_override_millimes IS NOT NULL")
+            db.execute("UPDATE club_groups SET fee_millimes = 0 WHERE fee_millimes <> 0")
+
+
+def payment_status(fee, present, months_paid):
+    """Règle du club : le 1er mois est dû dès la 1re séance présente ; chaque tranche de 4 séances = 1 mois.
+
+    Retourne {state, months_due, months_unpaid, sessions_left}. États :
+      free (tarif 0) · not_started (aucune séance, rien payé) · paid (à jour) · unpaid (mois à encaisser).
+    """
+    months_due = -(-present // SESSIONS_PER_MONTH)  # arrondi au supérieur
+    unpaid = max(0, months_due - months_paid) if fee > 0 else 0
+    if fee == 0:
+        state = "free"
+    elif present == 0 and months_paid == 0:
+        state = "not_started"
+    elif unpaid > 0:
+        state = "unpaid"
+    else:
+        state = "paid"
+    return {"state": state, "months_due": months_due, "months_unpaid": unpaid,
+            "sessions_left": max(0, months_paid * SESSIONS_PER_MONTH - present)}
+
+
+def members_overview(db, args):
+    """Liste des membres avec séances présentes, mois payés et état du paiement (règle ci-dessus)."""
+    default = int(default_fee(db))
+    where, params = [], []
+    q = clean_text(args.get("q"))
+    if q:
+        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        where.append("(m.first_name LIKE ? ESCAPE '\\' OR m.last_name LIKE ? ESCAPE '\\' "
+                     "OR m.parent_name LIKE ? ESCAPE '\\' OR m.phone LIKE ? ESCAPE '\\')")
+        params += [like] * 4
+    group = _int_or_none(args.get("group"))
+    if group is not None:
+        where.append("m.group_id = ?")
+        params.append(group)
+    elif clean_text(args.get("group")) == "none":
+        where.append("m.group_id IS NULL")
+    status = clean_text(args.get("status"))
+    if status in MEMBER_STATUSES:
+        where.append("m.status = ?")
+        params.append(status)
+    clause = ("WHERE " + " AND ".join(where)) if where else ""
     rows = db.execute(
-        "SELECT m.id, m.first_name, m.last_name, g.name AS group_name, "
-        "COALESCE(m.fee_override_millimes, g.fee_millimes, 0) AS fee, "
-        "(SELECT COALESCE(SUM(p.amount_millimes), 0) FROM payments p "
-        " WHERE p.member_id = m.id AND p.period = ?) AS paid "
+        "SELECT m.*, g.name AS group_name, "
+        f"COALESCE(m.fee_override_millimes, NULLIF(g.fee_millimes, 0), {default}) AS fee, "
+        "(SELECT COUNT(*) FROM attendance a WHERE a.member_id = m.id AND a.status IN ('present','late')) "
+        "AS present_count, "
+        "(SELECT COALESCE(SUM(p.months), 0) FROM payments p WHERE p.member_id = m.id) AS months_paid, "
+        "(SELECT COALESCE(SUM(p.amount_millimes), 0) FROM payments p WHERE p.member_id = m.id) AS paid_total "
         "FROM members m LEFT JOIN club_groups g ON g.id = m.group_id "
-        f"WHERE m.status = 'active'{extra} ORDER BY g.age_min, m.first_name, m.last_name, m.id",
-        params).fetchall()
+        f"{clause} ORDER BY g.age_min, m.first_name, m.last_name, m.id", params).fetchall()
     items = []
+    wanted = clean_text(args.get("pay"))
     for r in rows:
-        fee, paid = int(r["fee"]), int(r["paid"])
-        items.append({"id": r["id"], "name": f"{r['first_name']} {r['last_name']}".strip(),
-                      "group_name": r["group_name"] or "—", "fee": fee, "paid": paid,
-                      "state": payment_state(fee, paid)})
-    totals = {
-        "paid": sum(i["paid"] for i in items),
-        "expected": sum(i["fee"] for i in items),
-        "unpaid": sum(1 for i in items if i["state"] == "unpaid"),
-        "partial": sum(1 for i in items if i["state"] == "partial"),
-    }
-    return items, totals
+        fee, present, months_paid = int(r["fee"]), int(r["present_count"]), int(r["months_paid"])
+        info = payment_status(fee, present, months_paid)
+        item = dict(r)
+        item.update(fee=fee, present=present, months_paid=months_paid, paid_total=int(r["paid_total"]),
+                    amount_due=info["months_unpaid"] * fee, **info)
+        if wanted in ("paid", "unpaid", "not_started", "free") and item["state"] != wanted:
+            continue
+        items.append(item)
+    return items
+
+
+def get_member_status(db, member_id):
+    """Même calcul pour un seul membre (fiche membre)."""
+    rows = members_overview(db, {})
+    return next((i for i in rows if i["id"] == member_id), None)
+
+
+def payments_summary(db, period, items):
+    """Chiffres de la page Paiements : encaissé ce mois-ci + ce qui reste à encaisser (règle des 4 séances)."""
+    collected = db.execute("SELECT COALESCE(SUM(amount_millimes), 0) FROM payments WHERE period = ?",
+                           (period,)).fetchone()[0]
+    to_collect = [i for i in items if i["state"] == "unpaid" and i["status"] == "active"]
+    return {"collected": int(collected), "to_collect_count": len(to_collect),
+            "to_collect_amount": sum(i["amount_due"] for i in to_collect)}
 
 
 # ----------------------------------------------------------------- tableau de bord

@@ -26,8 +26,12 @@ def clean_text(value, multiline=False):
     return value.strip()
 
 
-def validate(form, *, require_consent=True, max_age=MAX_AGE):
-    """Retourne (données nettoyées, erreurs). Erreurs = {champ: (clé_message, paramètres)}."""
+def validate(form, *, require_consent=True, max_age=MAX_AGE, strict=True):
+    """Retourne (données nettoyées, erreurs). Erreurs = {champ: (clé_message, paramètres)}.
+
+    strict=True (site public) : nom du parent, téléphone et email obligatoires.
+    strict=False (administration) : seuls l'enfant, l'âge et le téléphone sont exigés.
+    """
     errors = {}
     data = {}
 
@@ -41,11 +45,13 @@ def validate(form, *, require_consent=True, max_age=MAX_AGE):
             errors[name] = ("err.too_long", {"n": maximum})
         data[name] = value
 
-    # Formulaire simple : prénom de l'enfant, âge, téléphone du parent. Le reste est facultatif.
     parent = clean_text(form.get("parent_name"))
-    if len(parent) > 100:
-        errors["parent_name"] = ("err.too_long", {"n": 100})
-    data["parent_name"] = parent if len(parent) >= 2 else DEFAULT_PARENT_NAME
+    if strict:
+        text_field("parent_name", 2, 100)
+    else:
+        if len(parent) > 100:
+            errors["parent_name"] = ("err.too_long", {"n": 100})
+        data["parent_name"] = parent if len(parent) >= 2 else DEFAULT_PARENT_NAME
     text_field("youth_first_name", 2, 60)
 
     raw_age = clean_text(form.get("age"))
@@ -67,9 +73,11 @@ def validate(form, *, require_consent=True, max_age=MAX_AGE):
     data["phone"] = phone
 
     email = clean_text(form.get("email")).lower()
-    if email and (len(email) > 254 or not EMAIL_RE.match(email)):
+    if strict and not email:
+        errors["email"] = ("err.required", {})
+    elif email and (len(email) > 254 or not EMAIL_RE.match(email)):
         errors["email"] = ("err.email", {})
-    data["email"] = email  # facultatif
+    data["email"] = email
 
     language = clean_text(form.get("preferred_language")) or "ar"
     if language not in LANG_CHOICES:
@@ -267,3 +275,13 @@ def csv_safe(value):
     """Neutralise l'injection de formules dans Excel/LibreOffice."""
     text = "" if value is None else str(value)
     return "'" + text if text.startswith(CSV_RISKY) else text
+
+
+def set_photo(db, reference, filename):
+    with db:
+        db.execute("UPDATE registrations SET photo = ?, updated_at = datetime('now') WHERE reference = ?",
+                   (filename, reference))
+
+
+def get_by_reference(db, reference):
+    return db.execute("SELECT * FROM registrations WHERE reference = ?", (reference,)).fetchone()

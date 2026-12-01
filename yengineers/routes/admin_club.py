@@ -6,18 +6,18 @@ Ces routes sont rattachées au même blueprint « admin » : le contrôle d'acc�
 import shutil
 from datetime import date
 
-from flask import abort, current_app, flash, redirect, render_template, request, url_for
+from flask import abort, current_app, flash, redirect, render_template, request, send_file, url_for
 
 from .. import security
 from ..db import get_db
-from ..services import club, media_files
+from ..services import child_photos, club, media_files
 from ..services.registrations import clean_text
 from ..services.uploads import UploadError
 from .admin import _get_registration, bp
 
 MONTHS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
              "septembre", "octobre", "novembre", "décembre"]
-PAYMENT_STATE_LABELS = {"paid": "Payé", "partial": "Partiel", "unpaid": "Non payé"}
+PAYMENT_STATE_LABELS = {"paid": "À jour", "unpaid": "À payer", "not_started": "Pas encore commencé", "free": "Gratuit"}
 
 
 @bp.app_context_processor
@@ -101,8 +101,25 @@ def group_delete(group_id):
 @bp.route("/members")
 def members_list():
     db = get_db()
-    rows = club.list_members(db, request.args)
-    return render_template("admin/members.html", rows=rows, groups=club.list_groups(db), f=request.args)
+    rows = club.members_overview(db, request.args)
+    return render_template("admin/members.html", rows=rows, groups=club.list_groups(db), f=request.args,
+                           default_fee=club.default_fee(db), per_month=club.SESSIONS_PER_MONTH,
+                           total_due=sum(r["amount_due"] for r in rows if r["status"] == "active"))
+
+
+@bp.route("/members/fee", methods=["POST"])
+def members_fee():
+    """Tarif mensuel : pour tout le monde (avec ou sans effacement des tarifs particuliers)."""
+    amount = club.parse_amount(request.form.get("fee"))
+    if amount is None:
+        flash("Tarif invalide : saisissez un montant en dinars (ex. 50 ou 45,500).", "error")
+    else:
+        everyone = request.form.get("apply") == "all"
+        club.set_default_fee(get_db(), amount, apply_to_all=everyone)
+        flash(f"Tarif mensuel : {club.format_millimes(amount)} DT" +
+              (" pour tous les membres (tarifs particuliers effacés)." if everyone
+               else " (les tarifs particuliers sont conservés)."), "success")
+    return redirect(url_for("admin.members_list"))
 
 
 @bp.route("/members/new", methods=["GET", "POST"])
@@ -123,6 +140,15 @@ def _member_form(row):
         if errors:
             _flash_all(errors)
             return render_template("admin/member_form.html", row=row, v=request.form, groups=groups), 422
+        upload = None
+        try:
+            upload = child_photos.read_upload(request.files.get("photo"),
+                                              current_app.config["MAX_PHOTO_MB"] * 1024 * 1024)
+        except child_photos.PhotoError as exc:
+            errors.append(child_photos.admin_message(exc))
+        if errors:
+            _flash_all(errors)
+            return render_template("admin/member_form.html", row=row, v=request.form, groups=groups), 422
         if row is None:
             if data["group_id"] is None and data["age"] is not None:
                 data["group_id"] = club.group_for_age(db, data["age"])  # groupe choisi selon l'âge
@@ -132,22 +158,54 @@ def _member_form(row):
         else:
             member_id = row["id"]
             club.update_member(db, member_id, data)
+        _apply_member_photo(member_id, row, upload, bool(request.form.get("remove_photo")))
         flash("Membre enregistré.", "success")
         return redirect(url_for("admin.member_detail", member_id=member_id))
     return render_template("admin/member_form.html", row=row, v=None, groups=groups)
+
+
+def _apply_member_photo(member_id, row, upload, remove):
+    media_dir = current_app.config["MEDIA_DIR"]
+    old = row["photo"] if row else ""
+    if upload:
+        try:
+            new_name = child_photos.save(media_dir, *upload)
+        except child_photos.PhotoError as exc:
+            flash(child_photos.admin_message(exc), "error")
+            return
+    elif remove and old:
+        new_name = ""
+    else:
+        return
+    club.set_member_photo(get_db(), member_id, new_name)
+    child_photos.delete(media_dir, old)
+
+
+@bp.route("/child-photo/<name>")
+def child_photo(name):
+    """Photos d'enfants : réservées à l'administrateur connecté (jamais publiques)."""
+    path = child_photos.path_for(current_app.config["MEDIA_DIR"], name)
+    if path is None:
+        abort(404)
+    response = send_file(path, mimetype=child_photos.mimetype_for(name), conditional=False)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Content-Disposition"] = "inline"
+    return response
 
 
 @bp.route("/members/<int:member_id>")
 def member_detail(member_id):
     db = get_db()
     member = _get_or_404(club.get_member(db, member_id))
+    status = club.get_member_status(db, member_id)
     payments, total = club.member_payments(db, member_id)
     summary, history = club.member_attendance(db, member_id)
     registration = None
     if member["registration_id"]:
         registration = db.execute("SELECT id, reference FROM registrations WHERE id = ?",
                                   (member["registration_id"],)).fetchone()
-    return render_template("admin/member_detail.html", m=member, payments=payments, total=total,
+    return render_template("admin/member_detail.html", m=member, payments=payments, total=total, st=status,
+                           per_month=club.SESSIONS_PER_MONTH,
                            summary=summary, history=history, registration=registration,
                            today=_today().isoformat(), period=_today().isoformat()[:7])
 
@@ -158,7 +216,7 @@ def member_delete(member_id):
     if request.method == "POST":
         if request.form.get("confirm") != "yes":
             abort(400)
-        message = club.delete_member(get_db(), member_id)
+        message = club.delete_member(get_db(), member_id, media_dir=current_app.config["MEDIA_DIR"])
         if message:
             flash(message, "error")
             return redirect(url_for("admin.member_detail", member_id=member_id))
@@ -174,7 +232,8 @@ def registration_confirm(reg_id):
     """Confirme l'inscription et crée le membre dans le groupe correspondant à son âge."""
     _get_registration(reg_id)
     member_id, created = club.confirm_registration(get_db(), reg_id,
-                                                   current_app.config["LOCAL_UTC_OFFSET_HOURS"])
+                                                   current_app.config["LOCAL_UTC_OFFSET_HOURS"],
+                                                   media_dir=current_app.config["MEDIA_DIR"])
     if member_id is None:
         abort(404)
     flash("Inscription confirmée : le membre a été créé." if created
@@ -284,15 +343,16 @@ def payments_page():
     period = club.parse_month(request.args.get("month"), _today().isoformat()[:7])
     group = request.args.get("group", "")
     group_id = int(group) if group.isdigit() else None
-    items, totals = club.month_overview(db, period, group_id)
+    overview = club.members_overview(db, {"group": group, "status": "active", "pay": "unpaid"})
+    summary = club.payments_summary(db, period, overview)
     payments = club.list_payments(db, period=period)
     year, mon = int(period[:4]), int(period[5:7])
     py, pm = club.shift_month(year, mon, -1)
     ny, nm = club.shift_month(year, mon, 1)
-    return render_template("admin/payments.html", items=items, totals=totals, payments=payments,
+    return render_template("admin/payments.html", items=overview, summary=summary, payments=payments,
                            period=period, label=f"{MONTHS_FR[mon - 1]} {year}", group=group_id,
                            groups=club.list_groups(db), prev_month=f"{py:04d}-{pm:02d}",
-                           next_month=f"{ny:04d}-{nm:02d}")
+                           next_month=f"{ny:04d}-{nm:02d}", per_month=club.SESSIONS_PER_MONTH)
 
 
 @bp.route("/payments/new", methods=["GET", "POST"])
@@ -324,7 +384,8 @@ def _payment_form(row):
     prefill = None
     if row is None:
         prefill = {"member_id": request.args.get("member", ""), "paid_on": _today().isoformat(),
-                   "period": request.args.get("month", "")}
+                   "period": request.args.get("month", "") or _today().isoformat()[:7],
+                   "months": request.args.get("months", "1")}
     return render_template("admin/payment_form.html", row=row, v=prefill, members=members, next_url=next_url)
 
 

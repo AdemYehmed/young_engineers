@@ -10,21 +10,21 @@
     {% for g in groups %}<option value="{{ g['id'] }}" {{ 'selected' if group == g['id'] }}>{{ g['name'] }}</option>{% endfor %}</select></div>
   <div class="filter-actions"><button class="btn" type="submit">Filtrer</button></div></form>
 <div class="stat-grid">
-  <div class="stat"><span class="stat-n">{{ totals.paid|money }}</span><span>DT encaissés (membres actifs)</span></div>
-  <div class="stat"><span class="stat-n">{{ totals.expected|money }}</span><span>DT attendus</span></div>
-  <div class="stat"><span class="stat-n">{{ totals.unpaid }}</span><span>Non payés</span></div>
-  <div class="stat"><span class="stat-n">{{ totals.partial }}</span><span>Paiements partiels</span></div>
+  <div class="stat"><span class="stat-n">{{ summary.collected|money }}</span><span>DT encaissés en {{ label }}</span></div>
+  <div class="stat"><span class="stat-n">{{ summary.to_collect_count }}</span><span>Membres à faire payer</span></div>
+  <div class="stat"><span class="stat-n">{{ summary.to_collect_amount|money }}</span><span>DT restant à encaisser</span></div>
 </div>
-<section class="panel"><h2>Situation du mois</h2>
-{% if items %}<div class="table-wrap"><table><thead><tr><th>Membre</th><th>Groupe</th><th>Tarif</th><th>Payé</th><th>État</th><th></th></tr></thead><tbody>
-{% for i in items %}<tr><td><a href="{{ url_for('admin.member_detail', member_id=i.id) }}">{{ i.name }}</a></td><td>{{ i.group_name }}</td>
-  <td>{{ i.fee|money if i.fee else '—' }}</td><td>{{ i.paid|money }}</td>
-  <td><span class="tag tag-{{ i.state }}">{{ PAYMENT_STATE_LABELS[i.state] }}</span></td>
-  <td>{% if i.state != 'paid' %}<a href="{{ url_for('admin.payment_new', member=i.id, month=period) }}">Encaisser</a>{% endif %}</td></tr>{% endfor %}
-</tbody></table></div>{% else %}<p class="muted">Aucun membre actif.</p>{% endif %}</section>
-<section class="panel"><h2>Paiements enregistrés pour ce mois</h2>
-{% if payments %}<div class="table-wrap"><table><thead><tr><th>Date</th><th>Membre</th><th>Montant</th><th>Mode</th><th>Note</th><th></th></tr></thead><tbody>
-{% for p in payments %}<tr><td>{{ p['paid_on'] }}</td><td>{{ p['first_name'] }} {{ p['last_name'] }}</td><td>{{ p['amount_millimes']|money }} DT</td>
+<section class="panel"><h2>À encaisser maintenant</h2>
+<p class="muted small">Règle : 1 mois = {{ per_month }} séances présentes ; le 1er mois est dû dès la 1re séance.</p>
+{% if items %}<div class="table-wrap"><table><thead><tr><th>Membre</th><th>Groupe</th><th>Séances présentes</th><th>Mois payés / dus</th><th>À encaisser</th><th></th></tr></thead><tbody>
+{% for i in items %}<tr><td><a href="{{ url_for('admin.member_detail', member_id=i.id) }}">{{ i.first_name }} {{ i.last_name }}</a></td><td>{{ i.group_name or '—' }}</td>
+  <td>{{ i.present }}</td><td>{{ i.months_paid }} / {{ i.months_due }}</td>
+  <td>{{ i.months_unpaid }} mois = {{ i.amount_due|money }} DT</td>
+  <td><a href="{{ url_for('admin.payment_new', member=i.id, months=i.months_unpaid, month=period) }}">Encaisser</a></td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="muted">Personne à faire payer pour le moment.</p>{% endif %}</section>
+<section class="panel"><h2>Paiements enregistrés pour {{ label }}</h2>
+{% if payments %}<div class="table-wrap"><table><thead><tr><th>Date</th><th>Membre</th><th>Mois</th><th>Montant</th><th>Mode</th><th>Note</th><th></th></tr></thead><tbody>
+{% for p in payments %}<tr><td>{{ p['paid_on'] }}</td><td>{{ p['first_name'] }} {{ p['last_name'] }}</td><td>{{ p['months'] }}</td><td>{{ p['amount_millimes']|money }} DT</td>
   <td>{{ METHOD_LABELS[p['method']] }}</td><td>{{ p['note'] }}</td>
   <td><a href="{{ url_for('admin.payment_edit', payment_id=p['id']) }}">Modifier</a> · <a href="{{ url_for('admin.payment_delete', payment_id=p['id']) }}">Suppr.</a></td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="muted">Aucun paiement ce mois-ci.</p>{% endif %}</section>

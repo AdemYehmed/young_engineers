@@ -61,6 +61,39 @@
       if (btn) { btn.disabled = true; btn.textContent = form.dataset.msgSending || btn.textContent; }
     });
 
+    // Photo : aperçu + réduction (max 1280 px, JPEG) avant l'envoi, pour qu'une photo de téléphone passe vite
+    var photo = document.getElementById("f-photo");
+    var preview = document.getElementById("photo-preview");
+    if (photo && window.FileReader) {
+      photo.addEventListener("change", function () {
+        var file = photo.files && photo.files[0];
+        if (!file) { if (preview) { preview.hidden = true; } return; }
+        var reader = new FileReader();
+        reader.onload = function () {
+          var img = new Image();
+          img.onload = function () {
+            if (preview) { preview.src = reader.result; preview.hidden = false; }
+            var scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+            if (scale === 1 && file.size < 900 * 1024) { return; }
+            var canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(function (blob) {
+              if (!blob || !window.DataTransfer || typeof File !== "function") { return; }
+              try {
+                var dt = new DataTransfer();
+                dt.items.add(new File([blob], "photo.jpg", { type: "image/jpeg" }));
+                photo.files = dt.files;
+              } catch (e) { /* on garde le fichier d'origine */ }
+            }, "image/jpeg", 0.85);
+          };
+          img.onerror = function () { if (preview) { preview.hidden = true; } };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
     // Groupe de l'enfant selon l'âge choisi
     var age = document.getElementById("f-age");
     var hint = document.getElementById("group-hint");

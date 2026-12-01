@@ -4,21 +4,48 @@
 <div class="panel-head"><h1>Membres <small class="muted">({{ rows|length }})</small></h1>
   <div class="actions"><a class="btn" href="{{ url_for('admin.groups_list') }}">Groupes</a>
   <a class="btn btn-primary" href="{{ url_for('admin.member_new') }}">+ Nouveau membre</a></div></div>
+
+<section class="panel fee-box">
+  <div>
+    <strong>Tarif mensuel : {{ default_fee|money }} DT</strong>
+    <p class="muted small">Règle : 1 mois = {{ per_month }} séances où l'enfant est présent (ou en retard). Le 1er mois est dû dès la 1re séance ;
+      la 5e séance présente ouvre le 2e mois, et ainsi de suite.
+      {% if total_due %}<br><strong>Reste à encaisser : {{ total_due|money }} DT.</strong>{% endif %}</p>
+  </div>
+  <form method="post" action="{{ url_for('admin.members_fee') }}" class="fee-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div><label for="fee">Nouveau tarif (DT)</label><input id="fee" name="fee" inputmode="decimal" required value="{{ default_fee|money }}"></div>
+    <div><label for="apply">S'applique à</label><select id="apply" name="apply">
+      <option value="default">Le tarif habituel (les tarifs particuliers restent)</option>
+      <option value="all">Tous les membres (efface aussi les tarifs particuliers)</option></select></div>
+    <div><button class="btn btn-primary" type="submit">Changer le tarif</button></div>
+  </form>
+  <p class="muted small">Pour un seul membre : ouvrez sa fiche → Modifier → « Tarif particulier ».</p>
+</section>
+
 <form class="filters" method="get">
   <div><label for="q">Recherche</label><input id="q" name="q" type="search" maxlength="100" value="{{ f.get('q', '') }}"></div>
   <div><label for="group">Groupe</label><select id="group" name="group"><option value="">Tous</option>
     {% for g in groups %}<option value="{{ g['id'] }}" {{ 'selected' if f.get('group') == g['id']|string }}>{{ g['name'] }}</option>{% endfor %}</select></div>
   <div><label for="status">Statut</label><select id="status" name="status"><option value="">Tous</option>
     {% for k in MEMBER_STATUSES %}<option value="{{ k }}" {{ 'selected' if f.get('status') == k }}>{{ MEMBER_LABELS[k] }}</option>{% endfor %}</select></div>
+  <div><label for="pay">Paiement</label><select id="pay" name="pay"><option value="">Tous</option>
+    {% for k in ['unpaid', 'paid', 'not_started', 'free'] %}<option value="{{ k }}" {{ 'selected' if f.get('pay') == k }}>{{ PAYMENT_STATE_LABELS[k] }}</option>{% endfor %}</select></div>
   <div class="filter-actions"><button class="btn btn-primary" type="submit">Filtrer</button>
     <a class="btn" href="{{ url_for('admin.members_list') }}">Réinitialiser</a></div>
 </form>
 {% if rows %}<div class="table-wrap"><table>
-  <thead><tr><th>Nom</th><th>Âge</th><th>Groupe</th><th>Parent</th><th>Téléphone</th><th>Statut</th></tr></thead>
+  <thead><tr><th>Nom</th><th>Âge</th><th>Groupe</th><th>Parent</th><th>Téléphone</th><th>Séances présentes</th><th>Mois payés / dus</th><th>Paiement</th><th>Statut</th></tr></thead>
   <tbody>{% for m in rows %}<tr>
-    <td><a href="{{ url_for('admin.member_detail', member_id=m['id']) }}">{{ m['first_name'] }} {{ m['last_name'] }}</a></td>
+    <td>{% if m['photo'] %}<img class="avatar" src="{{ url_for('admin.child_photo', name=m['photo']) }}" alt="" width="32" height="32"> {% endif %}<a href="{{ url_for('admin.member_detail', member_id=m['id']) }}">{{ m['first_name'] }} {{ m['last_name'] }}</a></td>
     <td>{{ m['age'] }}</td><td>{{ m['group_name'] or '—' }}</td><td>{{ m['parent_name'] }}</td>
     <td><bdi dir="ltr">{{ m['phone'] }}</bdi></td>
+    <td>{{ m['present'] }}</td>
+    <td>{{ m['months_paid'] }} / {{ m['months_due'] }}</td>
+    <td><span class="tag tag-{{ m['state'] }}">{{ PAYMENT_STATE_LABELS[m['state']] }}</span>
+      {% if m['state'] == 'unpaid' %}<br><small>{{ m['months_unpaid'] }} mois = {{ m['amount_due']|money }} DT</small>
+        <br><a class="small" href="{{ url_for('admin.payment_new', member=m['id'], months=m['months_unpaid'], next=url_for('admin.members_list')) }}">Encaisser</a>
+      {% elif m['state'] == 'paid' and m['months_paid'] %}<br><small class="muted">{{ m['sessions_left'] }} séance(s) déjà payée(s)</small>{% endif %}</td>
     <td><span class="tag tag-{{ m['status'] }}">{{ MEMBER_LABELS[m['status']] }}</span></td></tr>{% endfor %}</tbody></table></div>
 {% else %}<p class="muted">Aucun membre. Confirmez une inscription ou ajoutez un membre.</p>{% endif %}
 {% endblock %}

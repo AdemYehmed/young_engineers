@@ -8,7 +8,8 @@ from flask import (Blueprint, Response, abort, current_app, flash, redirect,
 from .. import security
 from ..db import DatabaseErrors, get_db
 from ..i18n import LANGS, current_lang, t
-from ..services import club, media_files
+from ..services.settings import setting
+from ..services import child_photos, club, mailer, media_files
 from ..services import registrations as regs
 
 bp = Blueprint("public", __name__)
@@ -85,6 +86,12 @@ def register():
     form = form.copy()
     form["preferred_language"] = current_lang()  # la langue du site vaut langue de contact
     data, errors = regs.validate(form)
+    photo_upload = None
+    try:  # photo facultative : vérifiée (type, taille, signature) avant tout enregistrement
+        photo_upload = child_photos.read_upload(request.files.get("photo"),
+                                                cfg["MAX_CHILD_PHOTO_MB"] * 1024 * 1024)
+    except child_photos.PhotoError as exc:
+        errors["photo"] = (exc.key, exc.params)
     if errors:
         return _render_form(values, errors, status=422)
 
@@ -102,9 +109,29 @@ def register():
         return _render_form(values, status=500)
 
     security.rate_add("register", client)
+    _after_registration(db, reference, photo_upload)
     session["reg_done"] = {"reference": reference, "duplicate": False, "age": data["age"],
                            "child": data["youth_first_name"]}
     return redirect(url_for("public.register_done"))
+
+
+def _after_registration(db, reference, photo_upload):
+    """Photo + e-mail de notification. Ne fait JAMAIS échouer l'inscription (déjà enregistrée)."""
+    cfg = current_app.config
+    try:
+        if photo_upload:
+            try:
+                regs.set_photo(db, reference, child_photos.save(cfg["MEDIA_DIR"], *photo_upload))
+            except (child_photos.PhotoError, OSError):
+                current_app.logger.exception("Photo d'inscription non enregistrée (%s)", reference)
+        reg = regs.get_by_reference(db, reference)
+        age = reg["age"]
+        group = next((g for g in club.public_groups(db) if g["age_min"] <= age <= g["age_max"]), None)
+        mailer.queue_registration_notice(db, cfg, reg, group["name"] if group else "",
+                                         setting("notify_email"))
+        mailer.kick(current_app)
+    except Exception:  # noqa: BLE001
+        current_app.logger.exception("Notification d'inscription non mise en file (%s)", reference)
 
 
 @bp.route("/register/done")

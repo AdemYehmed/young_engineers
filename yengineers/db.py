@@ -19,7 +19,7 @@ try:  # PostgreSQL est optionnel : seulement nécessaire si DATABASE_URL est dé
 except ImportError:  # pragma: no cover
     psycopg = None
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 IntegrityErrors = (sqlite3.IntegrityError,) + ((psycopg.errors.IntegrityError,) if psycopg else ())
 DatabaseErrors = (sqlite3.Error,) + ((psycopg.Error,) if psycopg else ())
@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS registrations (
                        CHECK (status IN ('new','contacted','waiting','confirmed','archived')),
     admin_note         TEXT NOT NULL DEFAULT '',
     dedupe_hash        TEXT NOT NULL UNIQUE,
+    photo              TEXT NOT NULL DEFAULT '',
     created_at         TEXT NOT NULL DEFAULT {now},
     updated_at         TEXT NOT NULL DEFAULT {now}
 );
@@ -138,6 +139,7 @@ CREATE TABLE IF NOT EXISTS members (
     joined_on            TEXT NOT NULL DEFAULT '',
     fee_override_millimes INTEGER CHECK (fee_override_millimes IS NULL OR fee_override_millimes >= 0),
     notes                TEXT NOT NULL DEFAULT '',
+    photo                TEXT NOT NULL DEFAULT '',
     created_at           TEXT NOT NULL DEFAULT {now},
     updated_at           TEXT NOT NULL DEFAULT {now}
 );
@@ -175,6 +177,7 @@ CREATE TABLE IF NOT EXISTS payments (
     amount_millimes INTEGER NOT NULL CHECK (amount_millimes > 0),
     paid_on         TEXT NOT NULL,
     period          TEXT NOT NULL DEFAULT '',
+    months          INTEGER NOT NULL DEFAULT 1 CHECK (months >= 1),
     method          TEXT NOT NULL DEFAULT 'cash' CHECK (method IN ('cash','transfer','other')),
     note            TEXT NOT NULL DEFAULT '',
     created_at      TEXT NOT NULL DEFAULT {now}
@@ -199,6 +202,38 @@ CREATE TABLE IF NOT EXISTS media_items (
     CHECK (is_public = 0 OR consent_confirmed = 1)
 );
 CREATE INDEX IF NOT EXISTS idx_media_items_public ON media_items(is_public, created_at);
+
+CREATE TABLE IF NOT EXISTS scheduled_emails (
+    id         {pk},
+    subject    TEXT NOT NULL,
+    body       TEXT NOT NULL,
+    audience   TEXT NOT NULL DEFAULT 'all',
+    send_at    TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'scheduled'
+               CHECK (status IN ('scheduled','sending','sent','cancelled','failed')),
+    recipients INTEGER NOT NULL DEFAULT 0,
+    skipped    INTEGER NOT NULL DEFAULT 0,
+    error      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT {now},
+    sent_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_scheduled_due ON scheduled_emails(status, send_at);
+
+CREATE TABLE IF NOT EXISTS email_outbox (
+    id           {pk},
+    kind         TEXT NOT NULL,
+    to_email     TEXT NOT NULL,
+    subject      TEXT NOT NULL,
+    body         TEXT NOT NULL,
+    scheduled_id INTEGER REFERENCES scheduled_emails(id) ON DELETE SET NULL,
+    status       TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','sending','sent','failed')),
+    attempts     INTEGER NOT NULL DEFAULT 0,
+    error        TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL DEFAULT {now},
+    updated_at   TEXT NOT NULL DEFAULT {now},
+    sent_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_outbox_status ON email_outbox(status, id);
 
 CREATE TABLE IF NOT EXISTS rate_events (
     id         {pk},
@@ -405,6 +440,17 @@ def _migrate_groups(db, kind):
                "WHERE name = '7–11 ans' AND default_start = '' AND default_end = ''")
 
 
+def _migrate_v4(db, kind):
+    """Colonnes ajoutées à la v4 : photo (inscriptions, membres) et nombre de mois d'un paiement."""
+    for table, column, ddl in (("registrations", "photo", "TEXT NOT NULL DEFAULT ''"),
+                               ("members", "photo", "TEXT NOT NULL DEFAULT ''"),
+                               ("payments", "months", "INTEGER NOT NULL DEFAULT 1")):
+        if kind == "postgres":
+            db.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {ddl}")
+        elif column not in [r[1] for r in db.execute(f"PRAGMA table_info({table})")]:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+
 def _apply_text_migrations(db):
     """Met à jour les textes par défaut devenus obsolètes, SEULEMENT s'ils n'ont pas été modifiés à la main."""
     for key, old, new in TEXT_MIGRATIONS["settings"]:
@@ -466,6 +512,7 @@ def init_db(target, bootstrap_admin=None):
                                                           g_["default_start"], g_["default_end"]))
                 db.execute("INSERT INTO site_settings(key, value) VALUES ('_groups_seeded', '1')")
             _migrate_groups(db, kind)
+            _migrate_v4(db, kind)
             _apply_text_migrations(db)
             if bootstrap_admin:
                 username, password_hash = bootstrap_admin

@@ -9,9 +9,11 @@
   {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
   <div><label for="member_id">Membre</label><select id="member_id" name="member_id" required><option value="">—</option>
     {% for m in members %}<option value="{{ m['id'] }}" {{ 'selected' if d.get('member_id')|string == m['id']|string }}>{{ m['first_name'] }} {{ m['last_name'] }}</option>{% endfor %}</select></div>
-  <div><label for="amount">Montant (DT)</label><input id="amount" name="amount" inputmode="decimal" required value="{{ v.get('amount') if v else ((row['amount_millimes']|money) if row else '') }}"></div>
+  <div><label for="months">Nombre de mois payés</label><input id="months" name="months" type="number" min="1" max="12" value="{{ d.get('months', 1) }}">
+    <p class="muted small">1 mois = 4 séances présentes.</p></div>
+  <div><label for="amount">Montant (DT) — vide = tarif du membre × mois</label><input id="amount" name="amount" inputmode="decimal" value="{{ v.get('amount') if v else ((row['amount_millimes']|money) if row else '') }}"></div>
   <div><label for="paid_on">Date de paiement</label><input id="paid_on" name="paid_on" type="date" value="{{ d.get('paid_on', '') }}"></div>
-  <div><label for="period">Mois concerné (AAAA-MM)</label><input id="period" name="period" type="month" value="{{ d.get('period', '') }}"></div>
+  <div><label for="period">Mois du calendrier (pour la comptabilité)</label><input id="period" name="period" type="month" value="{{ d.get('period', '') }}"></div>
   <div><label for="method">Mode</label><select id="method" name="method">
     {% for k in PAYMENT_METHODS %}<option value="{{ k }}" {{ 'selected' if (d.get('method') or 'cash') == k }}>{{ METHOD_LABELS[k] }}</option>{% endfor %}</select></div>
   <div><label for="note">Note</label><input id="note" name="note" maxlength="300" value="{{ d.get('note', '') }}"></div>

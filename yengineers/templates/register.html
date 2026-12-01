@@ -3,8 +3,8 @@
 {% block title %}{{ t('form.title') }} — {{ setting('club_name') }}{% endblock %}
 {% block sticky %}{% endblock %}
 {% block content %}
-{% set labels = {'parent_name': 'form.parent_name', 'youth_first_name': 'form.child', 'age': 'form.age', 'phone': 'form.phone', 'email': 'form.email', 'message': 'form.message', 'consent': 'form.consent_link', 'preferred_language': 'form.title', 'experience_level': 'form.title'} %}
-{% set has_more_error = errors.get('parent_name') or errors.get('email') or errors.get('message') %}
+{% set labels = {'parent_name': 'form.parent_name', 'youth_first_name': 'form.child', 'age': 'form.age', 'phone': 'form.phone', 'email': 'form.email', 'message': 'form.message', 'photo': 'form.photo', 'consent': 'form.consent_link', 'preferred_language': 'form.title', 'experience_level': 'form.title'} %}
+{% set has_more_error = errors.get('message') %}
 <section class="form-section">
   <div class="container register-grid">
     <aside class="register-aside" aria-hidden="false">
@@ -18,7 +18,7 @@
       </ul>
     </aside>
 
-    <form class="form" method="post" action="{{ url_for('public.register') }}" id="register-form" novalidate
+    <form class="form" method="post" action="{{ url_for('public.register') }}" id="register-form" novalidate enctype="multipart/form-data"
           data-msg-required="{{ t('err.required') }}" data-msg-email="{{ t('err.email') }}"
           data-msg-phone="{{ t('err.phone') }}" data-msg-sending="{{ t('form.sending') }}">
       <h2 class="form-card-title">{{ t('form.title') }}</h2>
@@ -68,6 +68,14 @@
         </div>
       </div>
 
+      <div class="field {{ 'has-error' if errors.get('parent_name') }}">
+        <label for="f-parent_name">{{ t('form.parent_name') }} <span class="req" aria-hidden="true">*</span></label>
+        <input id="f-parent_name" name="parent_name" type="text" required minlength="2" maxlength="100" autocomplete="name"
+               value="{{ values.get('parent_name', '') }}"
+               {% if errors.get('parent_name') %}aria-invalid="true" aria-describedby="err-parent_name"{% endif %}>
+        {{ field_error(errors, 'parent_name') }}
+      </div>
+
       <div class="field {{ 'has-error' if errors.get('phone') }}">
         <label for="f-phone">{{ t('form.phone') }} <span class="req" aria-hidden="true">*</span></label>
         <input id="f-phone" name="phone" type="tel" required inputmode="tel" maxlength="30" autocomplete="tel"
@@ -78,21 +86,29 @@
         {{ field_error(errors, 'phone') }}
       </div>
 
+      <div class="field {{ 'has-error' if errors.get('email') }}">
+        <label for="f-email">{{ t('form.email') }} <span class="req" aria-hidden="true">*</span></label>
+        <input id="f-email" name="email" type="email" required maxlength="254" autocomplete="email" dir="ltr"
+               value="{{ values.get('email', '') }}" aria-describedby="hint-email{{ ' err-email' if errors.get('email') }}"
+               {% if errors.get('email') %}aria-invalid="true"{% endif %}>
+        <p class="hint" id="hint-email">{{ t('form.email_hint') }}</p>
+        {{ field_error(errors, 'email') }}
+      </div>
+
+      <div class="field photo-field {{ 'has-error' if errors.get('photo') }}">
+        <label for="f-photo">{{ t('form.photo') }} <span class="opt">({{ t('form.optional') }})</span></label>
+        <div class="photo-pick">
+          <img id="photo-preview" class="photo-preview" alt="" width="72" height="72" hidden>
+          <input id="f-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/*"
+                 aria-describedby="hint-photo{{ ' err-photo' if errors.get('photo') }}"
+                 data-max-mb="{{ config.MAX_CHILD_PHOTO_MB }}" data-msg-size="{{ t('err.photo_size', n=config.MAX_CHILD_PHOTO_MB) }}">
+        </div>
+        <p class="hint" id="hint-photo">{{ t('form.photo_hint') }}</p>
+        {{ field_error(errors, 'photo') }}
+      </div>
+
       <details class="more" {{ 'open' if has_more_error }}>
         <summary>{{ t('form.more') }}</summary>
-        <div class="field {{ 'has-error' if errors.get('parent_name') }}">
-          <label for="f-parent_name">{{ t('form.parent_name') }}</label>
-          <input id="f-parent_name" name="parent_name" type="text" maxlength="100" autocomplete="name"
-                 value="{{ values.get('parent_name', '') }}">
-          {{ field_error(errors, 'parent_name') }}
-        </div>
-        <div class="field {{ 'has-error' if errors.get('email') }}">
-          <label for="f-email">{{ t('form.email') }}</label>
-          <input id="f-email" name="email" type="email" maxlength="254" autocomplete="email" dir="ltr"
-                 value="{{ values.get('email', '') }}"
-                 {% if errors.get('email') %}aria-invalid="true" aria-describedby="err-email"{% endif %}>
-          {{ field_error(errors, 'email') }}
-        </div>
         <div class="field {{ 'has-error' if errors.get('message') }}">
           <label for="f-message">{{ t('form.message') }}</label>
           <textarea id="f-message" name="message" rows="3" maxlength="1000" aria-describedby="hint-message">{{ values.get('message', '') }}</textarea>

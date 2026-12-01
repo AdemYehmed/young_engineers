@@ -28,7 +28,7 @@
   "footer.rights": "Tous droits réservés.",
   "footer.links": "Liens utiles",
   "form.title": "Inscrire mon enfant",
-  "form.intro": "Trois informations suffisent. Nous vous appelons ensuite pour confirmer.",
+  "form.intro": "Remplissez les informations de votre enfant et les vôtres. Nous vous appelons ensuite pour confirmer.",
   "form.parent_name": "Nom du parent",
   "form.youth_first_name": "Prénom du jeune",
   "form.age": "Âge",
@@ -180,5 +180,12 @@
   "gallery.home": "Le club en photos",
   "group.years": "ans",
   "wa.text": "Bonjour, je voudrais inscrire mon enfant au club Young Engineers.",
-  "contact.hours": "Séances le dimanche"
+  "contact.hours": "Séances le dimanche",
+  "form.photo": "Photo de l'enfant",
+  "form.photo_hint": "Facultatif. Vue uniquement par l'équipe du club, jamais publiée.",
+  "form.email_hint": "Nous y envoyons les informations du club.",
+  "err.photo_type": "Format de photo non accepté (JPG, PNG ou WEBP).",
+  "err.photo_size": "Photo trop lourde (maximum {n} Mo).",
+  "err.photo_content": "Ce fichier n'est pas une photo valide.",
+  "err.photo_disk": "La photo n'a pas pu être enregistrée. Réessayez sans photo."
 }

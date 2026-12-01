@@ -256,15 +256,16 @@ class TestRegistration(Base):
         self.assertEqual(r.status_code, 422)
         self.assertEqual(self.db().execute("SELECT COUNT(*) FROM registrations").fetchone()[0], 0)
 
-    def test_simple_form_only_needs_name_age_phone(self):
-        r = self.register(parent_name="", email="", interests=[], experience_level="", preferred_language="",
-                          message="")
+    def test_public_form_requires_parent_phone_email(self):
+        for field in ("parent_name", "phone", "email", "youth_first_name", "age"):
+            r = self.register(**{field: ""})
+            self.assertEqual(r.status_code, 422, field)
+        self.assertEqual(self.db().execute("SELECT COUNT(*) FROM registrations").fetchone()[0], 0)
+        # champs facultatifs : intérêts, niveau, message ; langue = langue du site
+        r = self.register(interests=[], experience_level="", preferred_language="", message="")
         self.assertEqual(r.status_code, 302)
-        row = self.db().execute("SELECT parent_name, email, experience_level, preferred_language FROM registrations").fetchone()
-        self.assertEqual(tuple(row), ("Parent", "", "beginner", "ar"))
-        # même enfant, même téléphone : pas de doublon (sans email la clé est le téléphone)
-        self.register(parent_name="", email="", interests=[], experience_level="", preferred_language="", message="")
-        self.assertEqual(self.db().execute("SELECT COUNT(*) FROM registrations").fetchone()[0], 1)
+        row = self.db().execute("SELECT experience_level, preferred_language FROM registrations").fetchone()
+        self.assertEqual(tuple(row), ("beginner", "ar"))
         self.assertEqual(self.register(age="18").status_code, 422)  # le club accueille jusqu'à 17 ans
 
     def test_validation_messages_follow_language_and_keep_values(self):
@@ -933,3 +934,281 @@ class TestClubManagement(unittest.TestCase):
         self.post(f"/admin/gallery/{items[0]['id']}/delete", page=f"/admin/gallery/{items[0]['id']}/delete",
                   confirm="yes")
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "media", items[0]["filename"])))
+
+
+class TestV4(TestClubManagement):
+    """Photo d'inscription, e-mails, tarif et paiement par séances."""
+
+    def setUp(self):
+        super().setUp()
+        self.app.config["MIN_FORM_SECONDS"] = 0
+
+    def public_register(self, photo=None, **over):
+        c = self.app.test_client()
+        data = dict(VALID, interests=["robotics"], **over)
+        data["csrf_token"] = self.token_for(c, "/register")
+        data["form_token"] = self.token_for(c, "/register", "form_token")
+        if photo:
+            data["photo"] = (io.BytesIO(photo[1]), photo[0])
+        return c, c.post("/register", data=data, content_type="multipart/form-data")
+
+    def token_for(self, client, url, name="csrf_token"):
+        import re
+        return re.search(rf'name="{name}" value="([^"]+)"', client.get(url).get_data(as_text=True)).group(1)
+
+    def make_member(self, name="Yassine", **extra):
+        from yengineers.db import get_db
+        from yengineers.services import club
+        with self.app.app_context():
+            db = get_db()
+            data = {"first_name": name, "last_name": "", "age": 10, "parent_name": "Sami Ben Ali",
+                    "phone": "25676360", "email": f"{name.lower()}@example.com", "group_id": None,
+                    "status": "active", "joined_on": "2026-11-01", "fee_override_millimes": None, "notes": ""}
+            data.update(extra)
+            return club.create_member(db, data)
+
+    def mark(self, member_id, n_present, n_absent=0):
+        from yengineers.db import get_db
+        with self.app.app_context():
+            db = get_db()
+            gid = db.execute("SELECT id FROM club_groups LIMIT 1").fetchone()["id"]
+            with db:
+                for i in range(n_present + n_absent):
+                    sid = db.insert("INSERT INTO club_sessions(group_id, session_date) VALUES (?,?)",
+                                    (gid, f"2026-11-{i + 1:02d}"))
+                    db.execute("INSERT INTO attendance(session_id, member_id, status) VALUES (?,?,?)",
+                               (sid, member_id, "present" if i < n_present else "absent"))
+
+    # ---- photo
+    def test_registration_photo_private_and_admin_can_change(self):
+        png = tiny_png()
+        _, r = self.public_register(photo=("kid.png", png))
+        self.assertEqual(r.status_code, 302)
+        reg = self.q("SELECT * FROM registrations")[0]
+        self.assertTrue(reg["photo"].endswith(".png"))
+        anon = self.app.test_client()
+        self.assertEqual(anon.get(f"/admin/child-photo/{reg['photo']}").status_code, 302)  # connexion exigée
+        self.assertEqual(anon.get(f"/files/{reg['photo']}").status_code, 404)
+        self.assertEqual(anon.get(f"/media/{reg['photo']}").status_code, 404)
+        self.assertEqual(self.client.get(f"/admin/child-photo/{reg['photo']}").status_code, 200)
+        # admin : remplacer
+        url = f"/admin/registrations/{reg['id']}"
+        form = {"csrf_token": self.csrf(url), "parent_name": reg["parent_name"], "youth_first_name": "Yassine",
+                "age": "15", "phone": reg["phone"], "email": reg["email"], "preferred_language": "fr",
+                "experience_level": "beginner", "status": "new", "photo": (io.BytesIO(png), "new.png")}
+        self.assertEqual(self.client.post(url, data=form, content_type="multipart/form-data").status_code, 302)
+        new = self.q("SELECT photo FROM registrations")[0]["photo"]
+        self.assertNotEqual(new, reg["photo"])
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "media", "children", reg["photo"])))
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, "media", "children", new)))
+        # confirmation : le membre a sa propre copie
+        self.post(f"/admin/registrations/{reg['id']}/confirm", page=url)
+        mem = self.q("SELECT photo FROM members")[0]["photo"]
+        self.assertTrue(mem and mem != new)
+        # admin : supprimer la photo de l'inscription
+        form["csrf_token"] = self.csrf(url); form["remove_photo"] = "1"; form.pop("photo")
+        self.client.post(url, data=form, content_type="multipart/form-data")
+        self.assertEqual(self.q("SELECT photo FROM registrations")[0]["photo"], "")
+
+    def test_bad_photo_rejected_without_losing_registration_rules(self):
+        _, r = self.public_register(photo=("evil.png", b"<script>alert(1)</script>"))
+        self.assertEqual(r.status_code, 422)
+        _, r = self.public_register(photo=("doc.pdf", b"%PDF-1.4 xxxxxxxxxxxxxxxx"))
+        self.assertEqual(r.status_code, 422)
+        _, r = self.public_register(photo=("big.png", b"\x89PNG\r\n\x1a\n" + b"0" * (3 * 1024 * 1024 + 10)))
+        self.assertIn(r.status_code, (413, 422))
+        self.assertEqual(self.q("SELECT COUNT(*) AS n FROM registrations")[0]["n"], 0)
+        _, r = self.public_register()  # sans photo : OK
+        self.assertEqual(r.status_code, 302)
+
+    def test_member_photo_admin_add_and_delete_file(self):
+        mid = self.make_member()
+        url = f"/admin/members/{mid}/edit"
+        form = {"csrf_token": self.csrf(url), "first_name": "Yassine", "age": "10", "status": "active",
+                "photo": (io.BytesIO(tiny_png()), "p.png")}
+        self.assertEqual(self.client.post(url, data=form, content_type="multipart/form-data").status_code, 302)
+        name = self.q("SELECT photo FROM members")[0]["photo"]
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, "media", "children", name)))
+        self.post(f"/admin/members/{mid}/delete", confirm="yes")
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "media", "children", name)))
+
+    # ---- e-mails
+    def smtp_cfg(self):
+        self.app.config.update(SMTP_HOST="smtp.example.com", SMTP_FROM="club@example.com",
+                               SITE_URL="https://club.example.com")
+
+    def test_notification_queued_and_delivered_with_fake_sender(self):
+        from yengineers.db import connect
+        from yengineers.services import mailer
+        _, r = self.public_register()  # SMTP non configuré : rien en file
+        self.assertEqual(self.q("SELECT COUNT(*) AS n FROM email_outbox")[0]["n"], 0)
+        self.smtp_cfg()
+        with self.app.app_context():
+            from yengineers.db import get_db
+            with get_db() as db:
+                db.execute("UPDATE site_settings SET value = 'boss@example.com' WHERE key = 'notify_email'")
+        _, r = self.public_register(youth_first_name="Amine", email="amine@example.com")
+        self.assertEqual(r.status_code, 302)
+        rows = self.q("SELECT * FROM email_outbox")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["to_email"], "boss@example.com")
+        self.assertIn("Amine", rows[0]["subject"])
+        self.assertIn("/admin/registrations/", rows[0]["body"])
+        sent = []
+        db = connect(self.app.config["DATABASE"])
+        self.assertEqual(mailer.deliver_pending(db, self.app.config, sender=lambda *a: sent.append(a)), (1, 0))
+        self.assertEqual(mailer.deliver_pending(db, self.app.config, sender=lambda *a: sent.append(a)), (0, 0))
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(self.q("SELECT status FROM email_outbox")[0]["status"], "sent")
+
+    def test_failed_delivery_retries_then_fails(self):
+        from yengineers.db import connect
+        from yengineers.services import mailer
+        db = connect(self.app.config["DATABASE"])
+        mailer.enqueue(db, "test", "a@example.com", "Hi", "Body")
+        self.assertIsNone(mailer.enqueue(db, "test", "not-an-email\nBcc: x@y.z", "Hi", "Body"))
+
+        def boom(*a):
+            raise OSError("down")
+        for _ in range(3):
+            mailer.deliver_pending(db, self.app.config, sender=boom)
+        row = self.q("SELECT status, attempts, error FROM email_outbox")[0]
+        self.assertEqual((row["status"], row["attempts"]), ("failed", 3))
+        self.assertIn("down", row["error"])
+
+    def test_scheduled_email_personalised_and_sent_once(self):
+        from datetime import datetime, timedelta
+        from yengineers.db import connect
+        from yengineers.services import mailer
+        self.smtp_cfg()
+        a = self.make_member("Yassine", parent_name="Sami Ben Ali", email="sami@example.com")
+        self.make_member("Lina", parent_name="Sami Ben Ali", email="sami@example.com")  # même parent
+        self.make_member("Omar", parent_name="", email="")  # sans e-mail
+        self.make_member("Nour", parent_name="Hela", email="hela@example.com", status="paused")
+        send_date = (datetime.utcnow() + timedelta(days=2)).strftime("%Y-%m-%d")
+        r = self.post("/admin/emails/new", page="/admin/emails", audience="all", send_date=send_date,
+                      send_time="09:30", subject="Rappel {child}", body="Bonjour {parent}, séance de {child} dimanche.")
+        self.assertEqual(r.status_code, 302)
+        job = self.q("SELECT * FROM scheduled_emails")[0]
+        self.assertEqual(job["send_at"], f"{send_date} 08:30:00")  # Tunisie UTC+1
+        db = connect(self.app.config["DATABASE"])
+        self.assertEqual(mailer.run_due_scheduled(db, self.app.config), 0)  # pas encore l'heure
+        due = datetime.utcnow() + timedelta(days=3)
+        self.assertEqual(mailer.run_due_scheduled(db, self.app.config, now=due), 1)
+        self.assertEqual(mailer.run_due_scheduled(db, self.app.config, now=due), 0)  # une seule fois
+        rows = self.q("SELECT * FROM email_outbox")
+        self.assertEqual(len(rows), 1)  # un seul e-mail pour le parent des deux enfants
+        self.assertEqual(rows[0]["to_email"], "sami@example.com")
+        self.assertIn("Bonjour Sami Ben Ali", rows[0]["body"])
+        self.assertIn("Yassine / Lina", rows[0]["subject"])
+        job = self.q("SELECT * FROM scheduled_emails")[0]
+        self.assertEqual((job["status"], job["recipients"], job["skipped"]), ("sent", 1, 1))
+        self.assertEqual(self.client.get("/admin/emails").status_code, 200)
+        del a
+
+    def test_schedule_validation_and_cancel(self):
+        r = self.post("/admin/emails/new", page="/admin/emails", audience="all", send_date="2020-01-01",
+                      send_time="09:00", subject="x", body="court")
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(self.q("SELECT COUNT(*) AS n FROM scheduled_emails")[0]["n"], 0)
+        self.post("/admin/emails/new", page="/admin/emails", audience="all", send_date="2999-01-01",
+                  send_time="09:00", subject="x", body="court")
+        self.assertEqual(self.q("SELECT COUNT(*) AS n FROM scheduled_emails")[0]["n"], 0)  # trop lointain
+        from datetime import datetime, timedelta
+        day = (datetime.utcnow() + timedelta(days=3)).strftime("%Y-%m-%d")
+        self.post("/admin/emails/new", page="/admin/emails", audience="group:9999", send_date=day,
+                  send_time="09:00", subject="Objet ok", body="Message assez long")
+        self.assertEqual(self.q("SELECT COUNT(*) AS n FROM scheduled_emails")[0]["n"], 0)  # groupe inconnu
+        self.post("/admin/emails/new", page="/admin/emails", audience="all", send_date=day,
+                  send_time="09:00", subject="Objet ok", body="Message assez long")
+        jid = self.q("SELECT id FROM scheduled_emails")[0]["id"]
+        self.post(f"/admin/emails/{jid}/cancel", page="/admin/emails")
+        self.assertEqual(self.q("SELECT status FROM scheduled_emails")[0]["status"], "cancelled")
+        self.assertEqual(self.app.test_client().get("/admin/emails").status_code, 302)
+
+    # ---- paiement par séances
+    def test_payment_rule_4_sessions_per_month(self):
+        from yengineers.services.club import payment_status as ps
+        self.assertEqual(ps(50000, 0, 0)["state"], "not_started")
+        self.assertEqual((ps(50000, 1, 0)["state"], ps(50000, 1, 0)["months_due"]), ("unpaid", 1))
+        self.assertEqual(ps(50000, 4, 1)["state"], "paid")
+        self.assertEqual((ps(50000, 5, 1)["state"], ps(50000, 5, 1)["months_unpaid"]), ("unpaid", 1))
+        self.assertEqual(ps(50000, 8, 2)["state"], "paid")
+        self.assertEqual(ps(50000, 2, 3)["sessions_left"], 10)  # 3 mois payés = 12 séances, 2 faites
+        self.assertEqual(ps(0, 9, 0)["state"], "free")
+
+    def test_members_list_shows_sessions_and_payment(self):
+        from yengineers.db import get_db
+        from yengineers.services import club
+        mid = self.make_member()
+        self.mark(mid, n_present=5, n_absent=2)
+        with self.app.app_context():
+            row = club.members_overview(get_db(), {})[0]
+            self.assertEqual((row["present"], row["months_due"], row["months_paid"], row["state"]),
+                             (5, 2, 0, "unpaid"))
+            self.assertEqual((row["fee"], row["amount_due"]), (50000, 100000))  # 50 DT par défaut
+        html = self.client.get("/admin/members").get_data(as_text=True)
+        self.assertIn("2 mois = 100,000 DT", html)
+        # encaisser 2 mois sans saisir le montant : tarif × mois
+        r = self.post("/admin/payments/new", member_id=str(mid), months="2", method="cash")
+        self.assertEqual(r.status_code, 302)
+        pay = self.q("SELECT * FROM payments")[0]
+        self.assertEqual((pay["months"], pay["amount_millimes"]), (2, 100000))
+        with self.app.app_context():
+            row = club.members_overview(get_db(), {})[0]
+            self.assertEqual((row["state"], row["months_paid"]), ("paid", 2))
+        self.assertEqual(len(club_members_filter(self, "unpaid")), 0)
+        self.assertEqual(len(club_members_filter(self, "paid")), 1)
+        self.assertEqual(self.client.get(f"/admin/members/{mid}").status_code, 200)
+        self.assertEqual(self.client.get("/admin/payments").status_code, 200)
+
+    def test_fee_for_everyone_or_one_member(self):
+        from yengineers.db import get_db
+        from yengineers.services import club
+        a, b = self.make_member("Yassine"), self.make_member("Lina", fee_override_millimes=30000)
+        with self.app.app_context():
+            db = get_db()
+            self.assertEqual((club.member_fee(db, a), club.member_fee(db, b)), (50000, 30000))
+        self.post("/admin/members/fee", page="/admin/members", fee="45,500", apply="default")
+        with self.app.app_context():
+            db = get_db()
+            self.assertEqual((club.member_fee(db, a), club.member_fee(db, b)), (45500, 30000))
+        self.post("/admin/members/fee", page="/admin/members", fee="60", apply="all")
+        with self.app.app_context():
+            db = get_db()
+            self.assertEqual((club.member_fee(db, a), club.member_fee(db, b)), (60000, 60000))
+        self.post("/admin/members/fee", page="/admin/members", fee="abc", apply="all")
+        with self.app.app_context():
+            self.assertEqual(club.default_fee(get_db()), 60000)  # invalide : inchangé
+        # un seul membre : via sa fiche
+        self.post(f"/admin/members/{a}/edit", first_name="Yassine", age="10", status="active", fee_override="20")
+        with self.app.app_context():
+            self.assertEqual(club.member_fee(get_db(), a), 20000)
+
+    def test_migration_from_v3_database(self):
+        import sqlite3
+        from yengineers.db import init_db
+        path = os.path.join(self.tmp, "old.db")
+        init_db(path)
+        con = sqlite3.connect(path)  # on remet la base dans l'état v3 (sans photo ni mois)
+        con.executescript("""ALTER TABLE members DROP COLUMN photo; ALTER TABLE registrations DROP COLUMN photo;
+            DROP TABLE payments;
+            CREATE TABLE payments (id INTEGER PRIMARY KEY AUTOINCREMENT, member_id INTEGER NOT NULL,
+            amount_millimes INTEGER NOT NULL, paid_on TEXT NOT NULL, period TEXT NOT NULL DEFAULT '',
+            method TEXT NOT NULL DEFAULT 'cash', note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '');
+            INSERT INTO payments(member_id, amount_millimes, paid_on) VALUES (1, 40000, '2026-11-01');""")
+        con.commit(); con.close()
+        init_db(path)
+        init_db(path)  # idempotent
+        con = sqlite3.connect(path)
+        cols = lambda t: [r[1] for r in con.execute(f"PRAGMA table_info({t})")]  # noqa: E731
+        self.assertIn("months", cols("payments")); self.assertIn("photo", cols("members"))
+        self.assertIn("photo", cols("registrations"))
+        self.assertEqual(con.execute("SELECT months FROM payments").fetchone()[0], 1)
+
+
+def club_members_filter(test, state):
+    from yengineers.db import get_db
+    from yengineers.services import club
+    with test.app.app_context():
+        return club.members_overview(get_db(), {"pay": state})
